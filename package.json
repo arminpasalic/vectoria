@@ -1,7 +1,7 @@
 {
   "name": "vectoria-browser",
   "version": "2.0.0",
-  "description": "Browser-first text exploration, clustering and semantic search",
+  "description": "Map and chat with your documents, privately in your browser",
   "type": "module",
   "scripts": {
     "dev": "npx serve web_interface -p 5050",

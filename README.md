@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>Browser-first text exploration, clustering, and semantic search</strong>
+  <strong>Drop in a CSV of 10,000 survey answers, get a map of what people are saying and chat with it, without anything leaving your browser.</strong>
 </p>
 
 <p align="center">
