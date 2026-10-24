@@ -1494,6 +1494,9 @@ class CanvasVisualization {
         const forceRender = this._forceRender;
         this._forceRender = false;
         if (!hasActiveAnimation && !forceRender && now - this.lastRenderTime < this.renderCooldown) {
+            // Defer rather than drop: on high-refresh displays frames arrive faster
+            // than the cooldown, and a dropped final request leaves a stale canvas.
+            this._needsAnimationFrame = true;
             return;
         }
 
@@ -1768,8 +1771,8 @@ class CanvasVisualization {
 
         const rangeX = maxX - minX;
         const rangeY = maxY - minY;
-        const paddedRangeX = rangeX === 0 ? 100 : Math.max(60, rangeX * 1.2);
-        const paddedRangeY = rangeY === 0 ? 100 : Math.max(60, rangeY * 1.2);
+        const paddedRangeX = rangeX === 0 ? 100 : rangeX * 1.2;
+        const paddedRangeY = rangeY === 0 ? 100 : rangeY * 1.2;
         const centerX = minX + rangeX / 2;
         const centerY = minY + rangeY / 2;
 
