@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong>Map, search and chat with large text datasets in your browser. Nothing is uploaded.</strong>
+  <strong>Map, search and chat with large text datasets in your browser.</strong>
 </p>
 
 <p align="center">
