@@ -28,7 +28,7 @@ Everything runs in your browser. The models are downloaded once, and your data i
 
 ## Try it in 30 seconds
 
-1. Open [vectoria.app](https://vectoria.app) in Chrome or Edge.
+1. Open [vectoria.app](https://vectoria.app) in Chrome, Edge or Brave.
 2. Click **Load sample**. It's 506 short texts about internet culture, already processed.
 3. Click any point on the map to read it. Points close together say similar things.
 4. Search for something like `pranks that tricked people`. Switch between *Keyword* and *Semantic* to see the difference.
@@ -70,7 +70,7 @@ Then turn on **Settings → MCP integration → MCP Bridge**. Windows setup, man
 
 ## What you need
 
-- **Chrome or Edge** on desktop. [WebGPU](https://caniuse.com/webgpu) makes processing and search fast, but they still run on the CPU without it. The chat model in Ask needs WebGPU.
+- **Chrome, Edge or Brave** on desktop. [WebGPU](https://caniuse.com/webgpu) makes processing and search fast, but they still run on the CPU without it. The chat model in Ask needs WebGPU.
 - **8 GB of RAM** is enough for a few thousand rows. Get 16 GB for 10,000+.
 - **Disk space** for models, stored in browser storage: a few hundred MB for the embedding model, and 0.4–5 GB for a chat model if you use Ask. The default, Gemma 4 E2B, is 2.8 GB.
 
@@ -100,7 +100,7 @@ It's a static site with no backend, so you can host `web_interface/` anywhere. S
 
 ## Troubleshooting
 
-- **"WebGPU not available"**: update Chrome/Edge and make sure hardware acceleration is on (`chrome://settings/system`). On Linux, WebGPU may still need to be enabled at `chrome://flags/#enable-unsafe-webgpu`. Processing and search still work without it, just slower.
+- **"WebGPU not available"**: update your browser and make sure hardware acceleration is on (`chrome://settings/system`, or `brave://settings/system` in Brave). On Linux, WebGPU may still need to be enabled at `chrome://flags/#enable-unsafe-webgpu`. Processing and search still work without it, just slower.
 - **Out of memory**: pick a smaller chat model in **Settings → Models**, close heavy tabs, or try a smaller file first.
 - **Slow map on big files**: lower the number of UMAP neighbours in **Settings → Projection & clustering**.
 

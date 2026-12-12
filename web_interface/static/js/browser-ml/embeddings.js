@@ -1045,7 +1045,7 @@ export class BrowserEmbeddings {
         } else if (!status.webgpuAvailable) {
             helpText = `
 💡 To enable WebGPU:
-   - Use Chrome/Edge 113+ or Safari 18+
+   - Use a recent Chrome, Edge or Brave, or Safari 18+
    - Check chrome://flags for WebGPU settings
    - Ensure you're on a supported GPU`;
         } else if (status.activeDevice === 'cpu') {

@@ -272,7 +272,7 @@ const BrowserCapabilities = {
                 type: 'warning',
                 title: 'WebGPU Not Available',
                 message: 'Ask needs WebGPU for AI answers. Processing and search still work, running on the CPU.',
-                action: 'Try Chrome 113+ or Edge 113+ for full features',
+                action: 'Try a recent Chrome, Edge or Brave for full features',
                 feature: 'llm'
             });
         }
