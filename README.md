@@ -19,12 +19,12 @@
 </p>
 
 <p align="center">
-  <img src="web_interface/static/img/example.gif" alt="Loading the sample dataset, searching the map, and asking a question with cited sources" width="800">
+  <img src="docs/media/ask-citations.gif" alt="Asking 'Which memes started on 4chan?' gives an answer with [Doc N] citations; clicking one opens the source and focuses its point on the map" width="800">
 </p>
 
-Reading thousands of open-ended answers, reviews or support tickets one by one doesn't scale, and pasting them into a chatbot means handing them to someone else. Vectoria sorts them by meaning instead. Similar texts land near each other on a map, so the themes are easy to see. You can search by keyword or by idea, then ask questions and get answers that cite the exact rows they came from.
+Nobody reads 10,000 open-ended survey answers one by one, and pasting them into a chatbot means handing them to someone else. Vectoria puts each text on a map where similar ones sit close together, so the themes show up as clusters. You can search by keyword or by meaning, and ask questions that come back with the rows they're based on.
 
-Everything runs in your browser on your own hardware. The models download once, and your files are never uploaded.
+It all runs in your browser. The models download once and your files are never uploaded.
 
 ## Try it in 30 seconds
 
@@ -38,23 +38,29 @@ Then drop in your own CSV, Excel, JSON or TXT file, pick the text column and hit
 
 ## What you can do
 
-**See the shape of your data.** Every row becomes a point on a 2D map, and clusters are found automatically. You can name a cluster yourself or have the local model label it. Zoom, pan, or lasso a region to focus on it.
+### Map
 
-**Search two ways.** *Keyword* search is instant and understands `"exact phrases"`, `+must`, `-exclude`, `AND`, `OR` and `NOT`. *Semantic* search finds texts that mean the same thing even when they share no words, in 100+ languages. Results light up on the map.
+Every row becomes a point on a 2D map, and clusters are found automatically. Name a cluster yourself or let the local model label it. Zoom, pan, or lasso a region to focus on it.
+
+### Search
+
+*Keyword* search is instant and understands `"exact phrases"`, `+must`, `-exclude`, `AND`, `OR` and `NOT`. *Semantic* search finds texts that mean the same thing even when they share no words, in 100+ languages. Results light up on the map.
 
 <p align="center">
   <img src="docs/media/semantic-search.gif" alt="A semantic search for 'pranks that tricked people' lights up 20 points on the map; the top hit is Rickrolling, which never uses the word prank" width="720">
 </p>
 
-**Ask questions and check the answers.** Ask retrieves the most relevant rows and answers with a model running in your browser. Every claim cites its source, and one click opens the source. You can ask about everything or only what's currently filtered or selected. Conversations are saved for each dataset and export as Markdown, JSON or CSV.
+### Ask
 
-<p align="center">
-  <img src="docs/media/ask-citations.gif" alt="Asking 'Which memes started on 4chan?' gives an answer with [Doc N] citations; clicking one opens the source and focuses its point on the map" width="720">
-</p>
+Ask finds the most relevant rows and answers with a model running in your browser. Answers cite the rows they used as `[Doc N]`, and clicking one opens the source. You can ask about the whole dataset or only what's filtered or selected right now. Conversations are saved per dataset and export as Markdown, JSON or CSV.
 
-**Filter by metadata.** The other columns in your file become filters, like date, category or score. The same filters apply to the map, search and Ask.
+### Filters
 
-**Hand it to your AI client.** Vectoria has an MCP server, so Claude Desktop, Cursor and others can search, cross-tabulate and summarise your dataset with 33 tools. Install it with one line:
+The other columns in your file become filters, like date, category or score. The same filters apply to the map, search and Ask.
+
+### MCP
+
+Vectoria has an MCP server, so Claude Desktop, Cursor and others can search, cross-tabulate and summarise your dataset with 33 tools. Install it with one line:
 
 ```bash
 curl -fsSL https://vectoria.app/static/install-mcp.sh | bash

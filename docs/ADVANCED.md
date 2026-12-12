@@ -1,7 +1,5 @@
 # Advanced usage
 
-Things you don't need on day one but will want eventually.
-
 ## Ask in detail
 
 - **Scope:** pick **All documents** or **Current view** before sending. Current view means whatever the filters or lasso selection currently show.
