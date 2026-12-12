@@ -22,9 +22,9 @@
   <img src="docs/media/ask-citations.gif" alt="Asking 'Which memes started on 4chan?' gives an answer with [Doc N] citations; clicking one opens the source and focuses its point on the map" width="800">
 </p>
 
-Nobody reads 10,000 open-ended survey answers one by one, and pasting them into a chatbot means handing them to someone else. Vectoria puts each text on a map where similar ones sit close together, so the themes show up as clusters. You can search by keyword or by meaning, and ask questions that come back with the rows they're based on.
+Vectoria is a tool for exploring large collections of short texts, like survey responses, reviews or support tickets. Load a file and each text becomes a point on a map, with similar texts grouped together. You can search the texts by keyword or by meaning, and ask questions in a chat that cites the rows it used.
 
-It all runs in your browser. The models download once and your files are never uploaded.
+Everything runs in your browser. The models are downloaded once, and your data is never uploaded.
 
 ## Try it in 30 seconds
 
