@@ -56,7 +56,7 @@ Then turn on **Settings → MCP integration → MCP Bridge**. Windows setup, man
 
 ## What you need
 
-- **Chrome or Edge** on desktop, with [WebGPU](https://caniuse.com/webgpu) turned on. It's needed for processing files, semantic search and Ask.
+- **Chrome or Edge** on desktop. [WebGPU](https://caniuse.com/webgpu) makes processing and search fast, but they still run on the CPU without it. The chat model in Ask needs WebGPU.
 - **8 GB of RAM** is enough for a few thousand rows. Get 16 GB for 10,000+.
 - **Disk space** for models, stored in browser storage: a few hundred MB for the embedding model, and 0.4–5 GB for a chat model if you use Ask. The default, Gemma 4 E2B, is 2.8 GB.
 
@@ -86,7 +86,7 @@ It's a static site with no backend, so you can host `web_interface/` anywhere. S
 
 ## Troubleshooting
 
-- **"WebGPU not available"**: update Chrome/Edge and make sure hardware acceleration is on (`chrome://settings/system`). On Linux, WebGPU may still need to be enabled at `chrome://flags/#enable-unsafe-webgpu`. Without it you can still open saved datasets and use keyword search.
+- **"WebGPU not available"**: update Chrome/Edge and make sure hardware acceleration is on (`chrome://settings/system`). On Linux, WebGPU may still need to be enabled at `chrome://flags/#enable-unsafe-webgpu`. Processing and search still work without it, just slower.
 - **Out of memory**: pick a smaller chat model in **Settings → Models**, close heavy tabs, or try a smaller file first.
 - **Slow map on big files**: lower the number of UMAP neighbours in **Settings → Projection & clustering**.
 

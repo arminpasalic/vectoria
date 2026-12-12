@@ -6,7 +6,7 @@ Vectoria doesn't ship model weights. Your browser downloads each model from Hugg
 
 | Model | Used for | Runtime | License |
 |---|---|---|---|
-| [`Xenova/multilingual-e5-small`](https://huggingface.co/Xenova/multilingual-e5-small) (ONNX build of [`intfloat/multilingual-e5-small`](https://huggingface.co/intfloat/multilingual-e5-small)) | Turning every document and query into a 384-dimension vector. Covers 100+ languages. | `@huggingface/transformers` 4.2.0 on WebGPU | MIT |
+| [`Xenova/multilingual-e5-small`](https://huggingface.co/Xenova/multilingual-e5-small) (ONNX build of [`intfloat/multilingual-e5-small`](https://huggingface.co/intfloat/multilingual-e5-small)) | Turning every document and query into a 384-dimension vector. Covers 100+ languages. | `@huggingface/transformers` 4.2.0 (WebGPU, falls back to WASM) | MIT |
 
 ## Reranker (optional, off by default)
 
