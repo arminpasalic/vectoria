@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Drop in a CSV of 10,000 survey answers, get a map of what people are saying and chat with it, without anything leaving your browser.">
+    <meta name="description" content="Map, search and chat with large text datasets in your browser. Nothing is uploaded.">
     <meta name="theme-color" content="#050505">
     <meta property="og:site_name" content="Vectoria">
     <meta property="og:title" content="Vectoria - Map and chat with your documents, privately in your browser">
-    <meta property="og:description" content="Drop in a CSV of 10,000 survey answers, get a map of what people are saying and chat with it, without anything leaving your browser.">
+    <meta property="og:description" content="Map, search and chat with large text datasets in your browser. Nothing is uploaded.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://vectoria.app/">
     <meta property="og:image" content="https://vectoria.app/static/img/og-image.png">
@@ -16,7 +16,7 @@
     <meta property="og:image:alt" content="Vectoria's semantic map of a document collection, colored by topic cluster">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Vectoria - Map and chat with your documents, privately in your browser">
-    <meta name="twitter:description" content="Drop in a CSV of 10,000 survey answers, get a map of what people are saying and chat with it, without anything leaving your browser.">
+    <meta name="twitter:description" content="Map, search and chat with large text datasets in your browser. Nothing is uploaded.">
     <meta name="twitter:image" content="https://vectoria.app/static/img/og-image.png">
     <meta name="twitter:image:alt" content="Vectoria's semantic map of a document collection, colored by topic cluster">
     <title>Vectoria - Map and chat with your documents, privately</title>
@@ -66,14 +66,14 @@
     <link rel="preconnect" href="https://esm.run" crossorigin>
     <link rel="dns-prefetch" href="https://huggingface.co">
 
-    <link rel="stylesheet" href="static/css/main.css?v=2026-12-12-761b409">
-    <link rel="stylesheet" href="static/css/browser-ml.css?v=2026-12-12-761b409">
-    <link rel="stylesheet" href="static/css/explore-workbench.css?v=2026-12-12-761b409">
+    <link rel="stylesheet" href="static/css/main.css?v=2026-12-12-5a5714f">
+    <link rel="stylesheet" href="static/css/browser-ml.css?v=2026-12-12-5a5714f">
+    <link rel="stylesheet" href="static/css/explore-workbench.css?v=2026-12-12-5a5714f">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.5.4/papaparse.min.js" integrity="sha512-LJUUW+TCoh758mcCIOz5+PksCz2wNpWSfm579AbOKWDOroG5UD75lmlFCnhn5x5nIt40WeKzNeyZaZjRA31UPQ==" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
 
-    <link rel="icon" type="image/svg+xml" href="static/img/favicon.svg?v=2026-12-12-761b409">
-    <link rel="apple-touch-icon" href="static/img/favicon.svg?v=2026-12-12-761b409">
+    <link rel="icon" type="image/svg+xml" href="static/img/favicon.svg?v=2026-12-12-5a5714f">
+    <link rel="apple-touch-icon" href="static/img/favicon.svg?v=2026-12-12-5a5714f">
     <script>
       window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
     </script>
@@ -107,7 +107,7 @@
         <div id="upload-tab" class="tab-content active" style="display: block;">
             <div class="upload-hero">
                 <h2 id="upload-hero-title"><span class="first-visit-title">Load your data</span><span class="returning-visitor-title">Welcome back!</span></h2>
-                <p>Drop in a CSV, Excel, JSON or text file, get a map of what it says and chat with it, without anything leaving your browser.</p>
+                <p>Load a CSV, Excel, JSON or text file. It is processed in your browser and never uploaded.</p>
             </div>
 
             <div id="model-setup-panel" class="model-setup-panel">
@@ -1734,26 +1734,26 @@
         
     </script>
 
-    <script type="module" src="static/js/config-manager.js?v=2026-12-12-761b409"></script>
-    <script type="module" src="static/js/model-constraints.js?v=2026-12-12-761b409"></script>
-    <script src="static/js/dom-safety.js?v=2026-12-12-761b409"></script>
-    <script src="static/js/viz.js?v=2026-12-12-761b409"></script>
-    <script src="static/js/webgl-renderer.js?v=2026-12-12-761b409"></script>
-    <script src="static/js/hyde-handler.js?v=2026-12-12-761b409"></script>
-    <script src="static/js/fast-search.js?v=2026-12-12-761b409"></script>
+    <script type="module" src="static/js/config-manager.js?v=2026-12-12-5a5714f"></script>
+    <script type="module" src="static/js/model-constraints.js?v=2026-12-12-5a5714f"></script>
+    <script src="static/js/dom-safety.js?v=2026-12-12-5a5714f"></script>
+    <script src="static/js/viz.js?v=2026-12-12-5a5714f"></script>
+    <script src="static/js/webgl-renderer.js?v=2026-12-12-5a5714f"></script>
+    <script src="static/js/hyde-handler.js?v=2026-12-12-5a5714f"></script>
+    <script src="static/js/fast-search.js?v=2026-12-12-5a5714f"></script>
 
-    <script src="static/js/browser-capabilities.js?v=2026-12-12-761b409"></script>
-    <script src="static/js/generation-mode-controller.js?v=2026-12-12-761b409"></script>
+    <script src="static/js/browser-capabilities.js?v=2026-12-12-5a5714f"></script>
+    <script src="static/js/generation-mode-controller.js?v=2026-12-12-5a5714f"></script>
 
     <script type="module">
-        await import('./static/js/browser-integration.js?v=2026-12-12-761b409');
+        await import('./static/js/browser-integration.js?v=2026-12-12-5a5714f');
     </script>
 
-    <script type="module" src="static/js/workspace-controller.js?v=2026-12-12-761b409"></script>
-    <script type="module" src="static/js/chat-interface.js?v=2026-12-12-761b409"></script>
+    <script type="module" src="static/js/workspace-controller.js?v=2026-12-12-5a5714f"></script>
+    <script type="module" src="static/js/chat-interface.js?v=2026-12-12-5a5714f"></script>
 
     <script type="module">
-        import { initializeBrowserML, prepareBrowserMLFromCache, setupDatasetSaveLoadHandlers, setupStopGenerationHandler } from './static/js/browser-integration.js?v=2026-12-12-761b409';
+        import { initializeBrowserML, prepareBrowserMLFromCache, setupDatasetSaveLoadHandlers, setupStopGenerationHandler } from './static/js/browser-integration.js?v=2026-12-12-5a5714f';
 
         // Initialize on page load
         window.addEventListener('DOMContentLoaded', async () => {
@@ -1792,7 +1792,7 @@
                         refreshing = true;
                         window.location.reload();
                     });
-                    navigator.serviceWorker.register('/sw.js?v=2026-12-12-761b409', { updateViaCache: 'none' })
+                    navigator.serviceWorker.register('/sw.js?v=2026-12-12-5a5714f', { updateViaCache: 'none' })
                         .then(registration => registration.update().catch(() => {}))
                         .catch(err => console.warn('⚠️ Service worker registration failed:', err));
                 }
@@ -2017,9 +2017,9 @@
         });
     </script>
 
-    <script src="static/js/export-import.js?v=2026-12-12-761b409"></script>
+    <script src="static/js/export-import.js?v=2026-12-12-5a5714f"></script>
 
-    <script src="static/js/vectoria.js?v=2026-12-12-761b409"></script>
+    <script src="static/js/vectoria.js?v=2026-12-12-5a5714f"></script>
 
     <script>
     // One controller owns persisted mode, globals, runtime transitions, and UI
@@ -2099,7 +2099,7 @@
             // SharedWorker can otherwise survive a deploy and keep executing
             // an older relay URL for the lifetime of the browser profile.
             try {
-                const workerUrl = '/static/js/mcp-bridge-worker.js?v=2026-12-12-761b409';
+                const workerUrl = '/static/js/mcp-bridge-worker.js?v=2026-12-12-5a5714f';
                 const workerVersion = new URL(workerUrl, window.location.href).searchParams.get('v');
                 mcpWorker = new SharedWorker(workerUrl, {
                     name: `vectoria-mcp-${workerVersion}`

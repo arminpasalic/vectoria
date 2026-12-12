@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong>Drop in a CSV of 10,000 survey answers, get a map of what people are saying and chat with it, without anything leaving your browser.</strong>
+  <strong>Map, search and chat with large text datasets in your browser. Nothing is uploaded.</strong>
 </p>
 
 <p align="center">
