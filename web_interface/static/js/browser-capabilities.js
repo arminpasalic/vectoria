@@ -271,7 +271,7 @@ const BrowserCapabilities = {
             recommendations.push({
                 type: 'warning',
                 title: 'WebGPU Not Available',
-                message: 'AI-powered answers (RAG) require WebGPU. You can still use embeddings and search.',
+                message: 'Ask needs WebGPU for AI answers. Processing and search still work, running on the CPU.',
                 action: 'Try Chrome 113+ or Edge 113+ for full features',
                 feature: 'llm'
             });

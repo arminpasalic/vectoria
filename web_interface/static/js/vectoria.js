@@ -2694,7 +2694,7 @@ function formatMetadataValue(value) {
     if (typeof value === 'number') {
         // Check if it's an integer or float
         if (Number.isInteger(value)) {
-            return `<span class="number-int">${value.toLocaleString()}</span>`;
+            return `<span class="number-int">${String(value)}</span>`; // raw cell value: no grouping (years, IDs)
         } else {
             return `<span class="number-float">${value.toFixed(3)}</span>`;
         }
@@ -2749,7 +2749,7 @@ function formatMetadataPreviewValue(value) {
         displayValue = value ? 'True' : 'False';
     } else if (typeof value === 'number') {
         displayValue = Number.isInteger(value)
-            ? value.toLocaleString()
+            ? String(value) // raw cell value: no grouping (years, IDs)
             : (Math.round(value * 100) / 100).toString();
     } else if (typeof value === 'string') {
         displayValue = value.trim();

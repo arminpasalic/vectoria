@@ -259,6 +259,7 @@ export class BrowserEmbeddings {
      * Check if WebGPU is available in current environment
      */
     _isWebGPUAvailable() {
+        if (this._webgpuAdapterOk === false) return false;
         try {
             return typeof navigator !== 'undefined' && 'gpu' in navigator;
         } catch (_) {
@@ -267,9 +268,31 @@ export class BrowserEmbeddings {
     }
 
     /**
+     * `navigator.gpu` exists even when the browser has no usable adapter (for
+     * example with hardware acceleration off). A failed WebGPU session also
+     * poisons onnxruntime's backend init, so a later WASM retry fails too.
+     * Probe for a real adapter before choosing WebGPU at all.
+     */
+    async _probeWebGPUAdapter() {
+        if (this._webgpuAdapterOk !== undefined) return this._webgpuAdapterOk;
+        let ok = false;
+        try {
+            if (typeof navigator !== 'undefined' && navigator.gpu) {
+                ok = Boolean(await navigator.gpu.requestAdapter());
+            }
+        } catch (_) {
+            ok = false;
+        }
+        this._webgpuAdapterOk = ok;
+        if (!ok) console.warn('⚠️ No WebGPU adapter available - embeddings will use CPU/WASM');
+        return ok;
+    }
+
+    /**
      * Ensure embedder is ready on desired device
      */
     async _ensureEmbedderReady(onProgress = null) {
+        await this._probeWebGPUAdapter();
         const targetDevice = this._resolveDeviceTarget();
 
         if (this.embedder && this.isInitialized && this.activeDevice === targetDevice) {
@@ -525,6 +548,7 @@ export class BrowserEmbeddings {
         const savedConfig = this.loadSavedConfig();
         this._applyConfigOverrides(savedConfig);
 
+        await this._probeWebGPUAdapter();
         const desiredDevice = this._resolveDeviceTarget();
 
         // Try to initialize Web Worker if enabled
@@ -1089,7 +1113,8 @@ export class BrowserEmbeddings {
                         case 'ready':
                             this.worker.postMessage({
                                 type: 'init',
-                                devicePreference: this.devicePreference
+                                // Probed in initialize(); the worker can't recover from a failed WebGPU attempt
+                                devicePreference: this._webgpuAdapterOk === false ? 'cpu' : this.devicePreference
                             });
                             break;
 

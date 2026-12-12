@@ -563,11 +563,8 @@ class FastSearch {
                     current = '';
                     inQuotes = true;
                 }
-            } else if (!inQuotes && (char === '+' || char === '-')) {
-                if (current.trim()) {
-                    tokens.push({ type: 'term', value: current.trim() });
-                }
-                current = '';
+            } else if (!inQuotes && (char === '+' || char === '-') && !current.trim()) {
+                // Only a leading +/- is a modifier; "e-mail" stays one term
                 const modifier = char;
                 i++;
                 while (i < query.length && query[i] !== ' ') {
@@ -648,6 +645,8 @@ class FastSearch {
                 } else if (currentOperation === 'NOT') {
                     result = new Set([...result].filter(doc => !matchingDocs.includes(doc)));
                 }
+                // An operator binds only the next term; after it, terms are ANDed again
+                currentOperation = 'AND';
             }
         }
 
