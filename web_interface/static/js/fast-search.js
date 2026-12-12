@@ -120,7 +120,7 @@ class FastSearch {
 
         // Include any other string fields (but lower priority)
         Object.keys(item).forEach(key => {
-            if (!['text', 'title', 'content', 'description', 'summary', 'name', 'x', 'y', 'index', 'cluster', 'doc_id', 'chunk_id'].includes(key)) {
+            if (!['text', 'title', 'content', 'description', 'summary', 'name', 'x', 'y', 'index', 'cluster', 'doc_id', 'chunk_id', 'cluster_color', 'color', 'cluster_name'].includes(key)) {
                 const value = item[key];
                 if (typeof value === 'string' && value.length > 0 && value.length < 500) { // Avoid very long fields
                     textParts.push(value);
@@ -1289,7 +1289,8 @@ class SearchInterface {
                 ...(result.item || {}),
                 ...result,
                 index: Number.isFinite(Number(result.index)) ? Number(result.index) : index,
-                text: String(result.originalText || result.text || result.item?.text || 'No content available'),
+                // originalText is the search index text, which appends metadata fields
+                text: String(result.item?.text || result.originalText || result.text || 'No content available'),
                 cluster: result.cluster !== undefined ? result.cluster : (result.metadata?.cluster ?? result.item?.cluster ?? 0),
                 score: result.score,
                 search_type: 'fast',

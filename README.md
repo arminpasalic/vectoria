@@ -85,7 +85,7 @@ Mobile browsers work but have much less memory to give.
 | **Leaves your device** | Only in MCP mode: the excerpts and cluster examples returned to your AI client, which then sends them to its model provider. |
 | **Analytics** | vectoria.app counts anonymous page views with Vercel Web Analytics, which uses no cookies. Your data and queries are never included. |
 
-To wipe everything, go to **Settings → General → Reset and clear all data**, or clear the site data in your browser.
+To wipe everything, go to **Settings → General → Clear all data**, or clear the site data in your browser.
 
 ## Run it yourself
 

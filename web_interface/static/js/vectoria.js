@@ -216,17 +216,17 @@ function applyThemePreference(theme, skipTransition) {
     ['theme-toggle'].forEach(id => {
         const btn = document.getElementById(id);
         if (!btn) return;
+        // A switch labelled with the state it controls: "Dark mode", on when dark
+        const isDark = normalized === 'dark';
         const icon = btn.querySelector('i');
-        if (icon) {
-            icon.className = normalized === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
-        }
-        const targetTheme = normalized === 'dark' ? 'light' : 'dark';
-        const actionText = `${targetTheme[0].toUpperCase()}${targetTheme.slice(1)} mode`;
+        if (icon) icon.className = 'fas fa-moon';
         const label = btn.querySelector('#theme-toggle-label');
-        if (label) label.textContent = actionText;
-        btn.classList.toggle('is-dark', normalized === 'dark');
-        btn.setAttribute('aria-label', `Switch to ${targetTheme} mode`);
-        btn.setAttribute('title', `Switch to ${targetTheme} mode`);
+        if (label) label.textContent = 'Dark mode';
+        btn.classList.toggle('is-dark', isDark);
+        btn.setAttribute('role', 'switch');
+        btn.setAttribute('aria-checked', String(isDark));
+        btn.setAttribute('aria-label', 'Dark mode');
+        btn.setAttribute('title', isDark ? 'Switch to light mode' : 'Switch to dark mode');
     });
 
     updateLogoForTheme(normalized);
@@ -1031,7 +1031,7 @@ function getClusterLabelAvailability() {
     const externalReady = bridgeEnabled && connected && compatible;
     let externalReason = '';
     if (!bridgeEnabled) {
-        externalReason = 'Enable MCP Bridge in Settings → Integrations first.';
+        externalReason = 'Enable MCP Bridge in Settings → MCP integration first.';
     } else if (!compatible) {
         externalReason = 'The local MCP relay is outdated. Reinstall Vectoria MCP and restart your AI client.';
     } else if (!connected) {
@@ -2577,7 +2577,8 @@ function getSortedMetadataEntries(point) {
     
     const metadataEntries = [];
     for (const [key, value] of Object.entries(point)) {
-        if (!METADATA_EXCLUDED_KEYS.includes(key) && value !== null && value !== undefined && value !== '') {
+        if (!METADATA_EXCLUDED_KEYS.includes(key) && value !== null && value !== undefined && value !== ''
+            && !(Array.isArray(value) && value.length === 0)) {
             metadataEntries.push({ key, value });
         }
     }
@@ -6208,8 +6209,11 @@ function enhanceSettingsWithModelDownloads() {
                     const estimate = await navigator.storage.estimate();
                     const usage = estimate.usage || 0;
                     const quota = estimate.quota || 0;
-                    const available = Math.max(0, quota - usage);
-                    const percentUsed = quota > 0 ? (usage / quota) * 100 : 0;
+                    // Brave reports a fixed, made-up quota that can be below current
+                    // usage; a quota smaller than usage tells us nothing.
+                    const quotaKnown = quota > 0 && usage <= quota;
+                    const available = quotaKnown ? quota - usage : 0;
+                    const percentUsed = quotaKnown ? (usage / quota) * 100 : 0;
                     const isPersistent = typeof navigator.storage.persisted === 'function'
                         ? await navigator.storage.persisted()
                         : null;
@@ -6245,19 +6249,19 @@ function enhanceSettingsWithModelDownloads() {
                             storageUsedLabel.textContent = `${formatSize(usage)} used`;
                         }
                         if (storagePercentLabel) {
-                            storagePercentLabel.textContent = quota > 0
+                            storagePercentLabel.textContent = quotaKnown
                                 ? `${percentUsed.toFixed(1)}% of current site quota`
-                                : 'Current site quota unavailable';
+                                : 'Site quota not reported by this browser';
                         }
                         if (storageAvailableLabel) {
-                            storageAvailableLabel.textContent = quota > 0
+                            storageAvailableLabel.textContent = quotaKnown
                                 ? `~${formatSize(available)} estimated remaining`
                                 : 'Remaining space unavailable';
                         }
 
                         const detailLabels = {
-                            indexedDB: 'Datasets & indexes',
-                            caches: 'Model & app caches',
+                            indexedDB: 'Datasets & chat models',
+                            caches: 'Embedding model & app files',
                             serviceWorkerRegistrations: 'Service worker',
                             fileSystem: 'Browser files'
                         };
@@ -6265,18 +6269,20 @@ function enhanceSettingsWithModelDownloads() {
                             .filter(([key, value]) => detailLabels[key] && Number(value) > 0)
                             .map(([key, value]) => `<div class="storage-breakdown-item"><span>${detailLabels[key]}</span><strong>${formatSize(Number(value))}</strong></div>`)
                             .join('');
-                        const quotaText = quota > 0 ? formatSize(quota) : 'not reported';
+                        const usageText = quotaKnown
+                            ? `vectoria.app is using ${formatSize(usage)} of its current ${formatSize(quota)} browser allowance.`
+                            : `vectoria.app is using ${formatSize(usage)}. This browser doesn't report a usable allowance for the site.`;
                         const persistenceText = isPersistent === true
                             ? 'The browser has granted persistent storage.'
                             : isPersistent === false
                                 ? 'The browser may reclaim this site data under storage pressure.'
                                 : 'Storage retention is managed by your browser.';
-                        const pressureText = quota > 0 && percentUsed >= 85
+                        const pressureText = quotaKnown && percentUsed >= 85
                             ? '<br><strong>Nearly full:</strong> reset Vectoria data if you need to free this browser quota.'
                             : '';
 
                         storageDetails.innerHTML = `
-                            <p class="storage-explanation"><strong>What this means:</strong> vectoria.app is using ${formatSize(usage)} of its current ${quotaText} browser allowance. This is an estimate for this site—not your device's free disk space—and the allowance can change. ${persistenceText}${pressureText}</p>
+                            <p class="storage-explanation"><strong>What this means:</strong> ${usageText} This is an estimate for this site—not your device's free disk space—and the allowance can change. ${persistenceText}${pressureText}</p>
                             ${breakdown ? `<div class="storage-breakdown" aria-label="Reported storage breakdown">${breakdown}</div>` : ''}
                         `;
 
@@ -6454,8 +6460,9 @@ window.applyRAGSettingsToForms = applyRAGSettingsToForms;
 
 // Setting restrictions functionality
 let isFileProcessed = false;
+// The chat model is not tied to a dataset (switching it confirms and reloads),
+// so it stays editable; only settings baked into the embeddings are locked.
 const restrictedSettings = [
-    'llm-model-id',
     'embedding-batch-size',
     'embedding-max-length',
     'embedding-tokens-per-batch'

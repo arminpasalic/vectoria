@@ -7436,6 +7436,13 @@ html.dark .explore-content {
 
 #chat-input::placeholder {
     color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#chat-input:placeholder-shown {
+    overflow-y: hidden;
 }
 
 .chat-send-btn,

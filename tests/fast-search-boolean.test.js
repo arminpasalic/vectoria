@@ -56,3 +56,12 @@ test('a leading minus excludes a term', () => {
 test('a hyphen inside a word is not an exclusion', () => {
     assert.ok(matches('e-mail').includes('send an e-mail'));
 });
+
+test('internal colour and cluster-name fields are not indexed', () => {
+    const search = createSearch();
+    const indexed = search.extractSearchableText({
+        text: 'tiktok ban news', category: 'Social Media',
+        cluster_color: '#9CA3AF', color: '#9CA3AF', cluster_name: 'Cluster -1'
+    });
+    assert.equal(indexed, 'tiktok ban news Social Media');
+});

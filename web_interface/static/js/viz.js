@@ -2855,10 +2855,60 @@ class CanvasVisualization {
             return;
         }
 
+        // Layout pass: cap long (often AI-written) labels, keep them inside the
+        // map and clear of the control column, and skip labels that would overlap
+        // a bigger cluster's label. Zooming in spreads clusters and reveals them.
+        // The control column is overlaid on the canvas from a sibling container
+        const controlsPanel = this.canvas.parentElement?.parentElement?.querySelector('.viz-controls-panel');
+        const canvasRect = this.canvas.getBoundingClientRect();
+        const controlsRect = controlsPanel?.getBoundingClientRect();
+        const rightInset = controlsRect && controlsRect.width > 0 && controlsRect.left < canvasRect.right
+            ? Math.max(0, canvasRect.right - controlsRect.left) + 4
+            : 0;
+        const maxTextWidth = Math.max(80, Math.min(240, (viewWidth - rightInset) * 0.45));
+        const textHeight = fontSize * 1.3;
+        const fitText = (text) => {
+            if (this.ctx.measureText(text).width <= maxTextWidth) return text;
+            let fitted = text;
+            while (fitted.length > 1 && this.ctx.measureText(`${fitted}…`).width > maxTextWidth) {
+                fitted = fitted.slice(0, -1);
+            }
+            return `${fitted.trimEnd()}…`;
+        };
+        const placedBoxes = [];
+        const placedLabels = [];
+        visibleLabels
+            .sort((a, b) => (this.clusterCountsCache.get(b.clusterId) || 0) - (this.clusterCountsCache.get(a.clusterId) || 0))
+            .forEach(label => {
+                label.labelText = fitText(label.labelText);
+                const boxWidth = this.ctx.measureText(label.labelText).width + padding * 2;
+                const boxHeight = textHeight + padding;
+                const minX = 4 + boxWidth / 2;
+                const maxX = viewWidth - rightInset - 4 - boxWidth / 2;
+                const minY = 4 + boxHeight / 2;
+                const maxY = viewHeight - 4 - boxHeight / 2;
+                if (maxX < minX || maxY < minY) return;
+                label.screenX = Math.min(maxX, Math.max(minX, label.screenX));
+                label.screenY = Math.min(maxY, Math.max(minY, label.screenY));
+                const box = {
+                    left: label.screenX - boxWidth / 2 - 2,
+                    right: label.screenX + boxWidth / 2 + 2,
+                    top: label.screenY - boxHeight / 2 - 2,
+                    bottom: label.screenY + boxHeight / 2 + 2
+                };
+                const overlaps = placedBoxes.some(other =>
+                    box.left < other.right && box.right > other.left &&
+                    box.top < other.bottom && box.bottom > other.top);
+                if (overlaps) return;
+                placedBoxes.push(box);
+                placedLabels.push(label);
+            });
+        visibleLabels.length = 0;
+        visibleLabels.push(...placedLabels);
+
         // Second pass: batch render backgrounds with professional styling
         visibleLabels.forEach(label => {
             const textWidth = this.ctx.measureText(label.labelText).width;
-            const textHeight = fontSize * 1.3;
             label.textWidth = textWidth;
             label.textHeight = textHeight;
 

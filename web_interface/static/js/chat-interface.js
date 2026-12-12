@@ -178,6 +178,12 @@ function showChat({ restoreScroll = true } = {}) {
 function autoSizeComposer() {
     if (!elements.input) return;
     elements.input.style.height = 'auto';
+    // Chromium counts a wrapped placeholder in scrollHeight, so an empty box
+    // would grow to fit the placeholder; keep it at its CSS minimum instead.
+    if (!elements.input.value) {
+        elements.input.style.height = '';
+        return;
+    }
     elements.input.style.height = `${Math.min(elements.input.scrollHeight, 132)}px`;
 }
 

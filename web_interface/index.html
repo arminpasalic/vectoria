@@ -66,14 +66,14 @@
     <link rel="preconnect" href="https://esm.run" crossorigin>
     <link rel="dns-prefetch" href="https://huggingface.co">
 
-    <link rel="stylesheet" href="static/css/main.css?v=2026-12-12-fc44b82">
-    <link rel="stylesheet" href="static/css/browser-ml.css?v=2026-12-12-fc44b82">
-    <link rel="stylesheet" href="static/css/explore-workbench.css?v=2026-12-12-fc44b82">
+    <link rel="stylesheet" href="static/css/main.css?v=2026-12-12-7eb3b87">
+    <link rel="stylesheet" href="static/css/browser-ml.css?v=2026-12-12-7eb3b87">
+    <link rel="stylesheet" href="static/css/explore-workbench.css?v=2026-12-12-7eb3b87">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.5.4/papaparse.min.js" integrity="sha512-LJUUW+TCoh758mcCIOz5+PksCz2wNpWSfm579AbOKWDOroG5UD75lmlFCnhn5x5nIt40WeKzNeyZaZjRA31UPQ==" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
 
-    <link rel="icon" type="image/svg+xml" href="static/img/favicon.svg?v=2026-12-12-fc44b82">
-    <link rel="apple-touch-icon" href="static/img/favicon.svg?v=2026-12-12-fc44b82">
+    <link rel="icon" type="image/svg+xml" href="static/img/favicon.svg?v=2026-12-12-7eb3b87">
+    <link rel="apple-touch-icon" href="static/img/favicon.svg?v=2026-12-12-7eb3b87">
     <script>
       window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
     </script>
@@ -1191,7 +1191,7 @@
                                     <pre id="mcp-install-cmd"></pre>
                                     <button id="mcp-copy-install" type="button" title="Copy install command" aria-label="Copy install command" onclick="navigator.clipboard.writeText(document.getElementById('mcp-install-cmd').textContent).then(()=>{ this.textContent='✓'; setTimeout(()=>this.textContent='⧉',1500); })">⧉</button>
                                 </div>
-                                <p class="form-help">Requires Node.js v18+. <a href="https://nodejs.org" target="_blank" rel="noopener">Download Node.js</a></p>
+                                <p class="form-help">Requires Node.js v20+. <a href="https://nodejs.org" target="_blank" rel="noopener">Download Node.js</a></p>
                             </div>
 
                             <div class="integration-instruction-block">
@@ -1231,16 +1231,21 @@
                             </section>
 
                             <details class="settings-disclosure">
-                                <summary>Available tools (16)</summary>
+                                <summary>Available tools (33)</summary>
                                 <div class="settings-disclosure-body">
                                     <div class="integration-tools-grid">
-                                        <span>• search &amp; hybrid_search</span><span>• query_rag_external ✦</span>
-                                        <span>• get_document</span><span>• query_rag_local</span>
-                                        <span>• get_documents_by_cluster</span><span>• get_visualization_data</span>
-                                        <span>• get_cluster_summary</span><span>• get_dataset_stats</span>
-                                        <span>• get_point_neighbors</span><span>• get_metadata_schema</span>
-                                        <span>• set/clear_metadata_filters</span><span>• get_config / set_config</span>
-                                        <span>• list_datasets</span><span>• get_dataset_info</span>
+                                        <span>• search · hybrid_search</span><span>• multi_vector_search</span>
+                                        <span>• query_rag_local</span><span>• query_rag_external ✦</span>
+                                        <span>• query_with_citations</span><span>• get_document</span>
+                                        <span>• get_documents_by_cluster</span><span>• get_point_neighbors</span>
+                                        <span>• get_visualization_data</span><span>• get_dataset_stats</span>
+                                        <span>• get_cluster_summary</span><span>• summarize_cluster</span>
+                                        <span>• compare_clusters</span><span>• get_outliers</span>
+                                        <span>• set_cluster_label</span><span>• cross_tabulate · aggregate</span>
+                                        <span>• get_metadata_schema</span><span>• set/clear_metadata_filters</span>
+                                        <span>• filter_to_subset</span><span>• annotate_documents · list_annotations</span>
+                                        <span>• register_metric · list_metrics</span><span>• save/load_analysis_session · list_sessions</span>
+                                        <span>• get_config · set_config</span><span>• list_datasets · get_dataset_info</span>
                                     </div>
                                     <p class="form-help">✦ <em>query_rag_external</em> retrieves context and lets your AI client answer without a local LLM.</p>
                                 </div>
@@ -1265,7 +1270,7 @@
                         <section class="settings-group" aria-labelledby="settings-appearance-title">
                             <h4 id="settings-appearance-title">Appearance</h4>
                             <div class="form-group settings-toggle-row">
-                                <button id="theme-toggle" type="button" class="theme-toggle-setting-btn" aria-label="Switch to dark mode">
+                                <button id="theme-toggle" type="button" class="theme-toggle-setting-btn" role="switch" aria-checked="false" aria-label="Dark mode">
                                     <span class="theme-toggle-action">
                                         <i class="fas fa-moon" aria-hidden="true"></i>
                                         <span id="theme-toggle-label">Dark mode</span>
@@ -1734,26 +1739,26 @@
         
     </script>
 
-    <script type="module" src="static/js/config-manager.js?v=2026-12-12-fc44b82"></script>
-    <script type="module" src="static/js/model-constraints.js?v=2026-12-12-fc44b82"></script>
-    <script src="static/js/dom-safety.js?v=2026-12-12-fc44b82"></script>
-    <script src="static/js/viz.js?v=2026-12-12-fc44b82"></script>
-    <script src="static/js/webgl-renderer.js?v=2026-12-12-fc44b82"></script>
-    <script src="static/js/hyde-handler.js?v=2026-12-12-fc44b82"></script>
-    <script src="static/js/fast-search.js?v=2026-12-12-fc44b82"></script>
+    <script type="module" src="static/js/config-manager.js?v=2026-12-12-7eb3b87"></script>
+    <script type="module" src="static/js/model-constraints.js?v=2026-12-12-7eb3b87"></script>
+    <script src="static/js/dom-safety.js?v=2026-12-12-7eb3b87"></script>
+    <script src="static/js/viz.js?v=2026-12-12-7eb3b87"></script>
+    <script src="static/js/webgl-renderer.js?v=2026-12-12-7eb3b87"></script>
+    <script src="static/js/hyde-handler.js?v=2026-12-12-7eb3b87"></script>
+    <script src="static/js/fast-search.js?v=2026-12-12-7eb3b87"></script>
 
-    <script src="static/js/browser-capabilities.js?v=2026-12-12-fc44b82"></script>
-    <script src="static/js/generation-mode-controller.js?v=2026-12-12-fc44b82"></script>
+    <script src="static/js/browser-capabilities.js?v=2026-12-12-7eb3b87"></script>
+    <script src="static/js/generation-mode-controller.js?v=2026-12-12-7eb3b87"></script>
 
     <script type="module">
-        await import('./static/js/browser-integration.js?v=2026-12-12-fc44b82');
+        await import('./static/js/browser-integration.js?v=2026-12-12-7eb3b87');
     </script>
 
-    <script type="module" src="static/js/workspace-controller.js?v=2026-12-12-fc44b82"></script>
-    <script type="module" src="static/js/chat-interface.js?v=2026-12-12-fc44b82"></script>
+    <script type="module" src="static/js/workspace-controller.js?v=2026-12-12-7eb3b87"></script>
+    <script type="module" src="static/js/chat-interface.js?v=2026-12-12-7eb3b87"></script>
 
     <script type="module">
-        import { initializeBrowserML, prepareBrowserMLFromCache, setupDatasetSaveLoadHandlers, setupStopGenerationHandler } from './static/js/browser-integration.js?v=2026-12-12-fc44b82';
+        import { initializeBrowserML, prepareBrowserMLFromCache, setupDatasetSaveLoadHandlers, setupStopGenerationHandler } from './static/js/browser-integration.js?v=2026-12-12-7eb3b87';
 
         // Initialize on page load
         window.addEventListener('DOMContentLoaded', async () => {
@@ -1792,7 +1797,7 @@
                         refreshing = true;
                         window.location.reload();
                     });
-                    navigator.serviceWorker.register('/sw.js?v=2026-12-12-fc44b82', { updateViaCache: 'none' })
+                    navigator.serviceWorker.register('/sw.js?v=2026-12-12-7eb3b87', { updateViaCache: 'none' })
                         .then(registration => registration.update().catch(() => {}))
                         .catch(err => console.warn('⚠️ Service worker registration failed:', err));
                 }
@@ -2017,9 +2022,9 @@
         });
     </script>
 
-    <script src="static/js/export-import.js?v=2026-12-12-fc44b82"></script>
+    <script src="static/js/export-import.js?v=2026-12-12-7eb3b87"></script>
 
-    <script src="static/js/vectoria.js?v=2026-12-12-fc44b82"></script>
+    <script src="static/js/vectoria.js?v=2026-12-12-7eb3b87"></script>
 
     <script>
     // One controller owns persisted mode, globals, runtime transitions, and UI
@@ -2099,7 +2104,7 @@
             // SharedWorker can otherwise survive a deploy and keep executing
             // an older relay URL for the lifetime of the browser profile.
             try {
-                const workerUrl = '/static/js/mcp-bridge-worker.js?v=2026-12-12-fc44b82';
+                const workerUrl = '/static/js/mcp-bridge-worker.js?v=2026-12-12-7eb3b87';
                 const workerVersion = new URL(workerUrl, window.location.href).searchParams.get('v');
                 mcpWorker = new SharedWorker(workerUrl, {
                     name: `vectoria-mcp-${workerVersion}`
@@ -2151,7 +2156,26 @@
 
                 if (type !== 'BRIDGE_REQUEST') return;
 
-                const respond = (result) => mcpWorker.port.postMessage({ type: 'BRIDGE_RESPONSE', id, result });
+                // Documents keep their processing-time "Cluster N" label; swap in the
+                // current manual or AI label so results agree with get_cluster_summary.
+                const withCurrentClusterLabels = (value, depth = 0) => {
+                    if (!value || typeof value !== 'object' || depth > 4) return value;
+                    if (Array.isArray(value)) return value.map(item => withCurrentClusterLabels(item, depth + 1));
+                    let out = value;
+                    const meta = value.metadata;
+                    if (meta && typeof meta === 'object' && Number.isInteger(meta.cluster) && meta.cluster !== -1) {
+                        const label = window.browserML?.pipeline?.getCustomClusterLabel?.(meta.cluster)?.label;
+                        if (label && label !== meta.cluster_label) out = { ...value, metadata: { ...meta, cluster_label: label } };
+                    }
+                    for (const key of ['results', 'documents', 'sources']) {
+                        if (Array.isArray(value[key])) {
+                            if (out === value) out = { ...value };
+                            out[key] = withCurrentClusterLabels(value[key], depth + 1);
+                        }
+                    }
+                    return out;
+                };
+                const respond = (result) => mcpWorker.port.postMessage({ type: 'BRIDGE_RESPONSE', id, result: withCurrentClusterLabels(result) });
 
                 try {
                     await window.browserMLReady;

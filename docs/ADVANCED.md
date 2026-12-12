@@ -48,5 +48,5 @@ An optional multilingual cross-encoder re-scores the top results for search and 
 ## Storage
 
 - **Check browser storage** (Settings → General) shows how much of the browser's quota Vectoria is using. That's the quota for the `vectoria.app` site, not your disk.
-- **Reset and clear all data** deletes stored datasets, cached models, settings, sessions and service-worker caches, then reloads the page.
+- **Clear all data** deletes stored datasets, cached models, settings, sessions and service-worker caches, then reloads the page.
 - Clearing site data in your browser settings does the same thing.
