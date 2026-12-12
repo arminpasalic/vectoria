@@ -14,7 +14,7 @@ The relay only listens on `127.0.0.1`. Your dataset stays in the browser tab, an
 
 ## Requirements
 
-- **Node.js 18+** ([nodejs.org](https://nodejs.org))
+- **Node.js 20+** ([nodejs.org](https://nodejs.org))
 - **macOS/Linux:** Python 3. The shell installer uses it to edit client config files. On macOS, run `xcode-select --install`.
 - **Windows:** PowerShell 5.1+. Python isn't needed.
 
