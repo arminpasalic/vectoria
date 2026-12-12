@@ -42,7 +42,15 @@ Then drop in your own CSV, Excel, JSON or TXT file, pick the text column and hit
 
 **Search two ways.** *Keyword* search is instant and understands `"exact phrases"`, `+must`, `-exclude`, `AND`, `OR` and `NOT`. *Semantic* search finds texts that mean the same thing even when they share no words, in 100+ languages. Results light up on the map.
 
+<p align="center">
+  <img src="docs/media/semantic-search.gif" alt="A semantic search for 'pranks that tricked people' lights up 20 points on the map; the top hit is Rickrolling, which never uses the word prank" width="720">
+</p>
+
 **Ask questions and check the answers.** Ask retrieves the most relevant rows and answers with a model running in your browser. Every claim cites its source, and one click opens the source. You can ask about everything or only what's currently filtered or selected. Conversations are saved for each dataset and export as Markdown, JSON or CSV.
+
+<p align="center">
+  <img src="docs/media/ask-citations.gif" alt="Asking 'Which memes started on 4chan?' gives an answer with [Doc N] citations; clicking one opens the source and focuses its point on the map" width="720">
+</p>
 
 **Filter by metadata.** The other columns in your file become filters, like date, category or score. The same filters apply to the map, search and Ask.
 
