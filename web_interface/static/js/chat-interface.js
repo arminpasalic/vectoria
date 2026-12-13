@@ -43,7 +43,8 @@ const elements = {};
 // Errors a retry won't fix get a message that says what to do instead
 const LOCAL_AI_ERROR_MESSAGES = {
     context_window_exceeded: "This question is too long for the model's context window. Shorten it, or choose a larger context window in Settings → Models.",
-    gpu_device_lost: 'The GPU stopped responding. Reload the page, then ask again.'
+    gpu_device_lost: 'The GPU stopped responding. Reload the page, then ask again.',
+    webgpu_unavailable: "Ask's language model needs WebGPU, which this browser doesn't have. Use a recent Chrome, Edge or Brave, or connect an AI client in Settings → MCP integration."
 };
 let settingsPanelHome = null;
 let settingsPanelBreakpoint = null;
@@ -604,7 +605,9 @@ function createMessageElement(message) {
         copy.addEventListener('click', () => copyMessage(message, copy));
         actions.append(copy);
     }
-    if (message.role === 'assistant' && ['error', 'interrupted', 'stopped'].includes(message.status)) {
+    // A browser without WebGPU can never answer, so retrying would only fail again
+    if (message.role === 'assistant' && ['error', 'interrupted', 'stopped'].includes(message.status)
+        && message.metadata?.errorCode !== 'webgpu_unavailable') {
         const retry = document.createElement('button');
         retry.type = 'button';
         retry.className = 'chat-retry-btn';

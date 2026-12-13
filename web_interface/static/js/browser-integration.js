@@ -309,11 +309,33 @@ function determineRAGScope(scopeOverride = null) {
 window.getCurrentRAGScope = determineRAGScope;
 
 /**
- * Initialize browser ML system with progress UI
+ * Turn a model setup failure into a sentence people can act on.
+ */
+export function describeModelSetupError(error) {
+    const message = String(error?.message || error || '');
+    if (/webgpu|cannot find adapter/i.test(message)) {
+        return "This browser can't run the language model (WebGPU is unavailable). Use a recent Chrome, Edge or Brave for Ask.";
+    }
+    if (/quota|storage|no space|disk/i.test(message)) {
+        return 'Not enough browser storage for the models. Free up space on this device, then try again.';
+    }
+    if ((typeof navigator !== 'undefined' && navigator.onLine === false)
+        || /network|failed to fetch|load failed|timed out|stalled/i.test(message)) {
+        return "Couldn't download the models. Check your connection, then try again. Finished files are kept.";
+    }
+    return message || 'Model setup failed.';
+}
+
+/**
+ * Initialize browser ML system with progress UI.
+ * Resolves with { llmError } when the embeddings model is ready; llmError is
+ * set when only the language model failed, so the map and search still work.
  */
 export async function initializeBrowserML() {
     // Clear any existing progress tracking from previous loads
     modelProgressTracking.clear();
+    const skipLLM = getGenerationMode() !== 'external'
+        && window.browserCapabilities?.canRunLLM === false;
 
     // Update button to show initialization started
     updateUploadButtonStatus('Caching AI models...');
@@ -350,7 +372,10 @@ export async function initializeBrowserML() {
             onComplete: () => {
                 const externalMode = getGenerationMode() === 'external';
                 updateModelLoadingProgress('embeddings', { status: 'loading', progress: 1 });
-                if (externalMode) {
+                if (skipLLM || pipeline.llmSetupError) {
+                    // Leave vectoria_models_cached unset so the LLM is still
+                    // treated as not downloaded.
+                } else if (externalMode) {
                     const llmText = document.getElementById('llm-progress-text');
                     const llmBadge = document.getElementById('llm-size-badge');
                     const llmIcon = document.getElementById('llm-icon');
@@ -380,16 +405,25 @@ export async function initializeBrowserML() {
             // Setup downloads both models into browser storage, then releases
             // their workers. Embeddings return when processing begins; the LLM
             // returns only for a document-grounded question after processing.
-            releaseAfterInitialize: true
+            releaseAfterInitialize: true,
+            skipLLM
         });
 
-        return true;
+        const llmError = skipLLM
+            ? new Error('WebGPU is unavailable in this browser')
+            : pipeline.llmSetupError || null;
+        if (skipLLM) {
+            showToast("Map and search are ready. Ask needs WebGPU, which this browser doesn't have, so its language model was skipped.", 'warning');
+        } else if (llmError) {
+            showToast(`Map and search are ready. Ask's language model didn't download: ${describeModelSetupError(llmError)}`, 'warning');
+        }
+        return { llmError };
     } catch (error) {
         console.error('Browser ML initialization failed:', error);
         console.error('Error stack:', error.stack);
         hideModelLoadingModal();
         updateUploadButtonStatus('Model loading failed');
-        showToast(`Failed to load AI models: ${error.message}`, 'error');
+        showToast(`Failed to load AI models: ${describeModelSetupError(error)}`, 'error');
         throw error;
     }
 }

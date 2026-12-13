@@ -1376,6 +1376,42 @@ html.returning-visitor .returning-visitor-title {
     transition: border-color var(--transition-medium);
 }
 
+/* Shown when startup fails, so the page never just sits there */
+.startup-problem {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 20px;
+    margin-bottom: 24px;
+    border: 1px solid var(--error-color);
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    color: var(--text-primary);
+}
+
+.startup-problem[hidden] {
+    display: none;
+}
+
+.startup-problem > i {
+    color: var(--error-color);
+    flex-shrink: 0;
+}
+
+.startup-problem-text {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+@media (max-width: 560px) {
+    .startup-problem {
+        flex-wrap: wrap;
+    }
+}
+
 /* Cached model readiness is restored in the head before first paint. */
 html.models-ready #model-setup-panel,
 html.models-ready #model-loading-status {

@@ -493,25 +493,23 @@ function dismissCapabilityWarning() {
         setTimeout(() => banner.remove(), 300);
     }
     // Store dismissal in session
-    sessionStorage.setItem('capabilityWarningDismissed', 'true');
+    try { sessionStorage.setItem('capabilityWarningDismissed', 'true'); } catch (_) {}
 }
 
 /**
  * Initialize capability check on page load
  */
 async function initCapabilityCheck() {
-    // Skip if already dismissed this session
-    if (sessionStorage.getItem('capabilityWarningDismissed') === 'true') {
-        return;
-    }
-
     const capabilities = await BrowserCapabilities.checkAll();
 
     // Store globally for other modules
     window.browserCapabilities = capabilities;
 
-    // Show warning if needed
-    if (!capabilities.isFullySupported) {
+    // Startup and setup rely on the results, so a dismissed banner only skips
+    // showing it again this session, never the check itself.
+    let dismissed = false;
+    try { dismissed = sessionStorage.getItem('capabilityWarningDismissed') === 'true'; } catch (_) {}
+    if (!capabilities.isFullySupported && !dismissed) {
         showCapabilityWarning(capabilities);
     }
 

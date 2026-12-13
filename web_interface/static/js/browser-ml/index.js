@@ -277,7 +277,8 @@ export class BrowserMLPipeline {
         } = callbacks;
         const {
             deferModels = false,
-            releaseAfterInitialize = false
+            releaseAfterInitialize = false,
+            skipLLM = false
         } = options;
 
         try {
@@ -302,9 +303,20 @@ export class BrowserMLPipeline {
                 // download flow never keeps both model runtimes resident together.
                 if (releaseAfterInitialize) this.embeddings.suspendWorker('models-cached');
 
-                await this.rag.initialize(onLLMProgress);
-                if (releaseAfterInitialize && !this.rag.workerUnloaded) {
-                    this.rag.suspendWorker('models-cached');
+                // The map, search and processing need only embeddings. A language
+                // model that can't download (no WebGPU, network, storage) leaves
+                // Ask to retry on first use instead of blocking the whole app.
+                this.llmSetupError = null;
+                if (!skipLLM) {
+                    try {
+                        await this.rag.initialize(onLLMProgress);
+                        if (releaseAfterInitialize && !this.rag.workerUnloaded) {
+                            this.rag.suspendWorker('models-cached');
+                        }
+                    } catch (error) {
+                        console.warn('Language model setup failed; continuing without it:', error);
+                        this.llmSetupError = error;
+                    }
                 }
             }
 

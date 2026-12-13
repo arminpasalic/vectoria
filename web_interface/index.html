@@ -59,6 +59,27 @@
                 // Keep the first-visit copy when storage is unavailable.
             }
         })();
+
+        // Startup must never fail silently: a blocked script or a failed init
+        // shows a notice with a reload button instead of a page that does nothing.
+        window.showVectoriaStartupProblem = function(message) {
+            const show = () => {
+                const notice = document.getElementById('startup-problem');
+                if (!notice) return;
+                notice.querySelector('.startup-problem-text').textContent = message;
+                notice.hidden = false;
+            };
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show, { once: true });
+            else show();
+        };
+        window.addEventListener('error', function(event) {
+            const target = event.target;
+            // Only the app's own scripts; analytics is often blocked on purpose.
+            if (target && target.tagName === 'SCRIPT'
+                && (target.type === 'module' || /\/static\/js\//.test(target.src || ''))) {
+                window.showVectoriaStartupProblem("Part of Vectoria didn't load. Check your connection, or allow cdn.jsdelivr.net and cdn.sheetjs.com if a content blocker is on, then reload.");
+            }
+        }, true);
     </script>
 
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -66,14 +87,14 @@
     <link rel="preconnect" href="https://esm.run" crossorigin>
     <link rel="dns-prefetch" href="https://huggingface.co">
 
-    <link rel="stylesheet" href="static/css/main.css?v=2026-12-13-2def6ef">
-    <link rel="stylesheet" href="static/css/browser-ml.css?v=2026-12-13-2def6ef">
-    <link rel="stylesheet" href="static/css/explore-workbench.css?v=2026-12-13-2def6ef">
+    <link rel="stylesheet" href="static/css/main.css?v=2026-12-13-f786344">
+    <link rel="stylesheet" href="static/css/browser-ml.css?v=2026-12-13-f786344">
+    <link rel="stylesheet" href="static/css/explore-workbench.css?v=2026-12-13-f786344">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.5.4/papaparse.min.js" integrity="sha512-LJUUW+TCoh758mcCIOz5+PksCz2wNpWSfm579AbOKWDOroG5UD75lmlFCnhn5x5nIt40WeKzNeyZaZjRA31UPQ==" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
 
-    <link rel="icon" type="image/svg+xml" href="static/img/favicon.svg?v=2026-12-13-2def6ef">
-    <link rel="apple-touch-icon" href="static/img/favicon.svg?v=2026-12-13-2def6ef">
+    <link rel="icon" type="image/svg+xml" href="static/img/favicon.svg?v=2026-12-13-f786344">
+    <link rel="apple-touch-icon" href="static/img/favicon.svg?v=2026-12-13-f786344">
     <script>
       window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
     </script>
@@ -108,6 +129,12 @@
             <div class="upload-hero">
                 <h2 id="upload-hero-title"><span class="first-visit-title">Load your data</span><span class="returning-visitor-title">Welcome back!</span></h2>
                 <p>Load a CSV, Excel, JSON or text file. It is processed in your browser and never uploaded.</p>
+            </div>
+
+            <div id="startup-problem" class="startup-problem" role="alert" hidden>
+                <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+                <p class="startup-problem-text"></p>
+                <button type="button" class="btn btn-secondary" onclick="location.reload()">Reload</button>
             </div>
 
             <div id="model-setup-panel" class="model-setup-panel">
@@ -1747,51 +1774,46 @@
         
     </script>
 
-    <script type="module" src="static/js/config-manager.js?v=2026-12-13-2def6ef"></script>
-    <script type="module" src="static/js/model-constraints.js?v=2026-12-13-2def6ef"></script>
-    <script src="static/js/dom-safety.js?v=2026-12-13-2def6ef"></script>
-    <script src="static/js/viz.js?v=2026-12-13-2def6ef"></script>
-    <script src="static/js/webgl-renderer.js?v=2026-12-13-2def6ef"></script>
-    <script src="static/js/hyde-handler.js?v=2026-12-13-2def6ef"></script>
-    <script src="static/js/fast-search.js?v=2026-12-13-2def6ef"></script>
+    <script type="module" src="static/js/config-manager.js?v=2026-12-13-f786344"></script>
+    <script type="module" src="static/js/model-constraints.js?v=2026-12-13-f786344"></script>
+    <script src="static/js/dom-safety.js?v=2026-12-13-f786344"></script>
+    <script src="static/js/viz.js?v=2026-12-13-f786344"></script>
+    <script src="static/js/webgl-renderer.js?v=2026-12-13-f786344"></script>
+    <script src="static/js/hyde-handler.js?v=2026-12-13-f786344"></script>
+    <script src="static/js/fast-search.js?v=2026-12-13-f786344"></script>
 
-    <script src="static/js/browser-capabilities.js?v=2026-12-13-2def6ef"></script>
-    <script src="static/js/generation-mode-controller.js?v=2026-12-13-2def6ef"></script>
+    <script src="static/js/browser-capabilities.js?v=2026-12-13-f786344"></script>
+    <script src="static/js/generation-mode-controller.js?v=2026-12-13-f786344"></script>
 
     <script type="module">
-        await import('./static/js/browser-integration.js?v=2026-12-13-2def6ef');
+        await import('./static/js/browser-integration.js?v=2026-12-13-f786344');
     </script>
 
-    <script type="module" src="static/js/workspace-controller.js?v=2026-12-13-2def6ef"></script>
-    <script type="module" src="static/js/chat-interface.js?v=2026-12-13-2def6ef"></script>
+    <script type="module" src="static/js/workspace-controller.js?v=2026-12-13-f786344"></script>
+    <script type="module" src="static/js/chat-interface.js?v=2026-12-13-f786344"></script>
 
     <script type="module">
-        import { initializeBrowserML, prepareBrowserMLFromCache, setupDatasetSaveLoadHandlers, setupStopGenerationHandler } from './static/js/browser-integration.js?v=2026-12-13-2def6ef';
+        import { initializeBrowserML, prepareBrowserMLFromCache, setupDatasetSaveLoadHandlers, setupStopGenerationHandler, describeModelSetupError } from './static/js/browser-integration.js?v=2026-12-13-f786344';
 
-        // Initialize on page load
-        window.addEventListener('DOMContentLoaded', async () => {
+        // Initialize once the DOM is ready. A module can finish loading after
+        // DOMContentLoaded has fired, so check readyState instead of relying on
+        // the event alone.
+        const startVectoria = async () => {
             try {
-                // Run browser capability check first
-                if (typeof initCapabilityCheck === 'function') {
-                    const capabilities = await initCapabilityCheck();
-
-                    // If core features aren't supported, show error and stop
-                    if (!capabilities.webassembly.supported) {
-                        const errorMsg = 'Your browser does not support WebAssembly which is required for Vectoria. Please use a modern browser (Chrome, Firefox, Safari, or Edge).';
-                        console.error('❌ ' + errorMsg);
-                        alert(errorMsg);
-                        return;
-                    }
-
-                    // Warn about mobile but continue
-                    if (capabilities.isMobile.isMobile) {
-                        console.warn('⚠️ Mobile device detected. Performance may be limited.');
-                    }
-
-                    // Warn about missing WebGPU but continue (embeddings still work)
-                    if (!capabilities.webgpu.supported) {
-                        console.warn('⚠️ WebGPU not available. AI answers (RAG) will be disabled.');
-                    }
+                // Run browser capability check first. A failed check only loses
+                // the warnings; it must not stop the app from starting.
+                let capabilities = null;
+                try {
+                    capabilities = typeof initCapabilityCheck === 'function' ? await initCapabilityCheck() : null;
+                } catch (error) {
+                    console.warn('Browser capability check failed:', error);
+                }
+                if (capabilities?.webassembly && !capabilities.webassembly.supported) {
+                    window.showVectoriaStartupProblem("This browser doesn't support WebAssembly, which Vectoria needs. Use a recent Chrome, Edge or Brave.");
+                    return;
+                }
+                if (capabilities?.webgpu && !capabilities.webgpu.supported) {
+                    console.warn('⚠️ WebGPU not available. The map and search work; Ask needs WebGPU.');
                 }
 
                 // Register the service worker for offline support and faster
@@ -1805,7 +1827,7 @@
                         refreshing = true;
                         window.location.reload();
                     });
-                    navigator.serviceWorker.register('/sw.js?v=2026-12-13-2def6ef', { updateViaCache: 'none' })
+                    navigator.serviceWorker.register('/sw.js?v=2026-12-13-f786344', { updateViaCache: 'none' })
                         .then(registration => registration.update().catch(() => {}))
                         .catch(err => console.warn('⚠️ Service worker registration failed:', err));
                 }
@@ -1933,6 +1955,8 @@
                     }
 
                     try {
+                        // Resolves once embeddings are ready; a language model that
+                        // failed to download is reported there and retried by Ask.
                         await initializeBrowserML();
                         try { localStorage.setItem(MODEL_READY_KEY, 'true'); } catch (_) {}
                         try { localStorage.setItem(MODEL_SIGNATURE_KEY, currentModelSignature()); } catch (_) {}
@@ -1952,7 +1976,8 @@
                             modelSetupStartBtn.textContent = 'Download models';
                         }
                         if (modelLoadingStatus) {
-                            modelLoadingStatus.textContent = 'Model setup failed. Please try again.';
+                            modelLoadingStatus.style.display = 'block';
+                            modelLoadingStatus.textContent = `Model setup failed. ${describeModelSetupError(error)}`;
                         }
                     }
                 };
@@ -1977,6 +2002,12 @@
                 if (modelSetupCloseBtn) {
                     modelSetupCloseBtn.addEventListener('click', dismissModelSetup);
                 }
+
+                document.addEventListener('keydown', event => {
+                    if (event.key === 'Escape' && modelSetupModal?.style.display === 'flex') {
+                        dismissModelSetup();
+                    }
+                });
 
                 if (modelSetupSettingsBtn) {
                     modelSetupSettingsBtn.addEventListener('click', () => {
@@ -2007,8 +2038,8 @@
                 } catch (_) {}
 
                 if (alreadyReady) {
-                    setModelSetupUIState('ready');
                     await prepareBrowserMLFromCache();
+                    setModelSetupUIState('ready');
                     setupDatasetSaveLoadHandlers();
                     setupStopGenerationHandler();
                     document.dispatchEvent(new CustomEvent('vectoria:models-ready', {
@@ -2025,14 +2056,19 @@
 
             } catch (error) {
                 console.error('❌ Failed to initialize:', error);
-                alert('Failed to initialize AI models. Please check console for details.');
+                window.showVectoriaStartupProblem(`Vectoria couldn't start: ${error?.message || error}. Reload to try again.`);
             }
-        });
+        };
+        if (document.readyState === 'loading') {
+            window.addEventListener('DOMContentLoaded', startVectoria, { once: true });
+        } else {
+            startVectoria();
+        }
     </script>
 
-    <script src="static/js/export-import.js?v=2026-12-13-2def6ef"></script>
+    <script src="static/js/export-import.js?v=2026-12-13-f786344"></script>
 
-    <script src="static/js/vectoria.js?v=2026-12-13-2def6ef"></script>
+    <script src="static/js/vectoria.js?v=2026-12-13-f786344"></script>
 
     <script>
     // One controller owns persisted mode, globals, runtime transitions, and UI
@@ -2112,7 +2148,7 @@
             // SharedWorker can otherwise survive a deploy and keep executing
             // an older relay URL for the lifetime of the browser profile.
             try {
-                const workerUrl = '/static/js/mcp-bridge-worker.js?v=2026-12-13-2def6ef';
+                const workerUrl = '/static/js/mcp-bridge-worker.js?v=2026-12-13-f786344';
                 const workerVersion = new URL(workerUrl, window.location.href).searchParams.get('v');
                 mcpWorker = new SharedWorker(workerUrl, {
                     name: `vectoria-mcp-${workerVersion}`
