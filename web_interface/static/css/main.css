@@ -1703,6 +1703,84 @@ html.dark .import-dataset-desc code {
     background: rgba(255, 255, 255, 0.08);
 }
 
+.recent-datasets-card {
+    margin-bottom: 16px;
+    padding: 16px 20px;
+    border: 1px solid var(--surface-border);
+    border-radius: 10px;
+    background: var(--surface-subtle);
+}
+
+html.dark .recent-datasets-card {
+    background: rgba(255, 255, 255, 0.02);
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+.recent-datasets-list {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+}
+
+.recent-dataset-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--surface-border);
+}
+
+.recent-dataset-row:first-child {
+    border-top: 0;
+}
+
+html.dark .recent-dataset-row {
+    border-color: rgba(255, 255, 255, 0.06);
+}
+
+.recent-dataset-info {
+    min-width: 0;
+}
+
+.recent-dataset-name {
+    display: block;
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.recent-dataset-meta {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.recent-dataset-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.recent-dataset-actions .btn {
+    padding: 6px 12px;
+    font-size: 12px;
+    border-radius: 8px;
+    min-height: 32px;
+}
+
+.recent-dataset-delete {
+    width: 32px;
+    padding: 6px 0 !important;
+}
+
 .sample-dataset-card .btn,
 .import-dataset-card .btn {
     align-self: flex-start;

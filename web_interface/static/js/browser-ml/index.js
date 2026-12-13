@@ -102,7 +102,7 @@ export class BrowserMLPipeline {
      * window.setClusterNames map so the WebGL viz tooltip / legend pick it up
      * for free, and dispatches a DOM event so other UI can react.
      */
-    setCustomClusterLabel(clusterId, label, source = 'mcp') {
+    setCustomClusterLabel(clusterId, label, source = 'mcp', { persist = true } = {}) {
         const cid = Number(clusterId);
         if (!Number.isFinite(cid) || typeof label !== 'string') return false;
         // Strip markdown/quotes an AI may wrap the label in (e.g. "**Topic**").
@@ -110,6 +110,7 @@ export class BrowserMLPipeline {
         if (!cleaned) return false;
         const entry = { label: cleaned, source, updated_at: Date.now() };
         this.customClusterLabels.set(cid, entry);
+        if (persist) this._persistClusterLabels();
 
         if (typeof window !== 'undefined') {
             try {
@@ -131,6 +132,21 @@ export class BrowserMLPipeline {
 
     getCustomClusterLabel(clusterId) {
         return this.customClusterLabels.get(Number(clusterId)) || null;
+    }
+
+    removeCustomClusterLabel(clusterId) {
+        const removed = this.customClusterLabels.delete(Number(clusterId));
+        if (removed) this._persistClusterLabels();
+        return removed;
+    }
+
+    _persistClusterLabels() {
+        const datasetId = this.currentDatasetId;
+        if (!datasetId || !this.storage?.saveClusterLabels) return;
+        const labels = [...this.customClusterLabels.entries()]
+            .map(([cluster_id, entry]) => ({ cluster_id, label: entry.label, source: entry.source }));
+        this.storage.saveClusterLabels(datasetId, labels)
+            .catch(error => console.warn('Could not save cluster labels:', error.message));
     }
 
     async hashCanonical(obj) { return _hashCanonical(obj); }
@@ -382,12 +398,13 @@ export class BrowserMLPipeline {
 
             // Filter out documents with empty text
             let documents = allDocuments.filter(doc => !doc.hasEmptyText);
-            const { documents: uniqueDocuments, duplicateCount } = this._deduplicateDocuments(documents);
-            documents = uniqueDocuments;
-            const duplicatesRemoved = duplicateCount;
+            // Rows with identical text stay separate documents: each carries its own
+            // metadata, and survey counts depend on them. The embedder reuses one
+            // vector per unique text, so keeping them costs little.
+            const duplicatesRemoved = this._countRepeatedTexts(documents);
 
             const emptyMessage = `${emptyRowCount} dropped due to empty text`;
-            const duplicateMessage = duplicatesRemoved > 0 ? `, ${duplicatesRemoved} duplicates removed` : '';
+            const duplicateMessage = duplicatesRemoved > 0 ? `, ${duplicatesRemoved} share text with another row` : '';
             updateProgress('extracting', 0.15, `Prepared ${documents.length} documents (${emptyMessage}${duplicateMessage})`);
 
             // 3. Generate embeddings - 3-TIER STRATEGY (20% → 50%)
@@ -1525,6 +1542,10 @@ export class BrowserMLPipeline {
         };
         this.currentDatasetId = datasetId;
 
+        for (const { cluster_id, label, source } of data.metadata?.customClusterLabels || []) {
+            this.setCustomClusterLabel(cluster_id, label, source, { persist: false });
+        }
+
         if (typeof document !== 'undefined') {
             document.dispatchEvent(new CustomEvent('vectoria:dataset-changed', {
                 detail: { datasetId, reason: 'loaded' }
@@ -1548,24 +1569,16 @@ export class BrowserMLPipeline {
     }
 
     /**
-     * Remove duplicate documents by exact text match, keeping the first occurrence.
+     * Count documents whose text exactly repeats an earlier document's text.
      */
-    _deduplicateDocuments(documents) {
-        const uniqueDocuments = [];
+    _countRepeatedTexts(documents) {
         const seenTexts = new Set();
-        let duplicateCount = 0;
-
+        let repeated = 0;
         for (const doc of documents) {
-            const key = doc.text;
-            if (seenTexts.has(key)) {
-                duplicateCount++;
-                continue;
-            }
-            seenTexts.add(key);
-            uniqueDocuments.push(doc);
+            if (seenTexts.has(doc.text)) repeated++;
+            else seenTexts.add(doc.text);
         }
-
-        return { documents: uniqueDocuments, duplicateCount };
+        return repeated;
     }
 
     /**

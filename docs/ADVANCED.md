@@ -47,6 +47,7 @@ An optional multilingual cross-encoder re-scores the top results for search and 
 
 ## Storage
 
+- **Recent datasets:** every dataset you process or import is saved in the browser with its cluster labels and Ask history. The upload screen lists them, so you can reopen one after a reload or switch with **Dataset actions → New dataset…**. Delete the ones you no longer need there.
 - **Check browser storage** (Settings → General) shows how much of the browser's quota Vectoria is using. That's the quota for the `vectoria.app` site, not your disk.
 - **Clear all data** deletes stored datasets, cached models, settings, sessions and service-worker caches, then reloads the page.
 - Clearing site data in your browser settings does the same thing.

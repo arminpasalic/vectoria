@@ -3147,10 +3147,14 @@ class CanvasVisualization {
         this.searchResults = null;
         this.searchResultsMap = null;
 
-        // Clean up controls
-        if (this.controlsContainer) {
-            this.controlsContainer.remove();
-        }
+        // The map container and control buttons are static page markup that the
+        // next instance reuses: keep them in the DOM, but swap each button for a
+        // clone so this instance's click handlers stop firing.
+        ['zoom-in-btn', 'zoom-out-btn', 'reset-view-btn', 'fullscreen-btn', 'toggle-labels-btn',
+            'lasso-select-btn', 'screenshot-btn', 'toggle-outliers-btn'].forEach(id => {
+            const button = document.getElementById(id);
+            button?.replaceWith(button.cloneNode(true));
+        });
 
         if (this.canvas) {
             const newCanvas = this.canvas.cloneNode();

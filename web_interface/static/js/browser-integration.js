@@ -625,7 +625,10 @@ export async function handleBrowserSearch(query, searchType = 'fast', numResults
         metadataFields = undefined,
         metadataFilters = {},
         includePersistentFilters = false,
-        vectorWeight = 0.6
+        vectorWeight = 0.6,
+        // Searches from an MCP client return data only; they must not replace
+        // the results, selection or highlights the person is looking at.
+        updateUI = true
     } = metadataOptions;
     const filterScope = pipeline.createMetadataFilterScope(metadataFilters, {
         includePersistent: includePersistentFilters
@@ -714,6 +717,8 @@ export async function handleBrowserSearch(query, searchType = 'fast', numResults
             total_documents: filterScope.totalDocuments,
             retrieval_diagnostics: pipeline.lastSearchDiagnostics || null
         };
+
+        if (!updateUI) return payload;
 
         // Update search results UI (keep existing UI)
         displaySearchResults(payload);
@@ -2486,7 +2491,8 @@ async function handleSearchAPI(options) {
                 metadataFields: body.metadata_fields,
                 metadataFilters: body.metadata_filters || {},
                 includePersistentFilters: body.use_persistent_filters === true,
-                vectorWeight: body.vector_weight ?? 0.6
+                vectorWeight: body.vector_weight ?? 0.6,
+                updateUI: body.source !== 'mcp'
             }
         );
 
