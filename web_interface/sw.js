@@ -9,7 +9,7 @@
 // release. The SW uses it for the cache name (so old caches get evicted in the
 // activate handler) and appends it as a ?v= query string to every precached
 // URL (so a stale Vercel/CDN immutable copy is not served after a deploy).
-const BUILD_ID = '2026-12-13-be31b5d';
+const BUILD_ID = '2026-12-13-2def6ef';
 const CACHE_VERSION = `vectoria-${BUILD_ID}`;
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const DYNAMIC_CACHE = `${CACHE_VERSION}-dynamic`;
@@ -56,6 +56,7 @@ const STATIC_ASSETS = [
     v('/static/js/browser-ml/vector-search.js'),
     v('/static/js/browser-ml/llm-rag.js'),
     v('/static/js/browser-ml/file-processor.js'),
+    v('/static/js/browser-ml/file-values.js'),
     v('/static/js/browser-ml/clustering.js'),
     v('/static/js/browser-ml/storage.js'),
     v('/static/js/browser-integration.js'),

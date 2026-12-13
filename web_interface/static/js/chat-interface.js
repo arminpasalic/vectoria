@@ -39,6 +39,12 @@ const state = {
 };
 
 const elements = {};
+
+// Errors a retry won't fix get a message that says what to do instead
+const LOCAL_AI_ERROR_MESSAGES = {
+    context_window_exceeded: "This question is too long for the model's context window. Shorten it, or choose a larger context window in Settings → Models.",
+    gpu_device_lost: 'The GPU stopped responding. Reload the page, then ask again.'
+};
 let settingsPanelHome = null;
 let settingsPanelBreakpoint = null;
 
@@ -978,9 +984,9 @@ async function runAssistant(userMessage, assistantMessage, historyBefore, scopeS
         assistantMessage.status = stopped ? 'stopped' : 'error';
         assistantMessage.content = stopped
             ? (assistantMessage.content || 'Generation stopped.')
-            : assistantMessage.sources.length
+            : LOCAL_AI_ERROR_MESSAGES[diagnostic.code] || (assistantMessage.sources.length
                 ? 'Sources were found, but the local model could not generate the answer.'
-                : 'The local model could not generate an answer. Retry this turn.';
+                : 'The local model could not generate an answer. Retry this turn.');
         assistantMessage.metadata = {
             ...(assistantMessage.metadata || {}),
             error: !stopped,

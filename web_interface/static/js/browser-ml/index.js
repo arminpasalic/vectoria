@@ -35,6 +35,9 @@ import {
 import { BrowserReranker } from './reranker.js';
 import { rerankAndDiversify } from './retrieval-ranking.js';
 
+// UMAP cannot lay out fewer points (it fails with an undefined error at 2)
+const MIN_DOCUMENTS = 3;
+
 function applyCitationSafety(result, sources) {
     if (result?.metadata?.wasStopped) return result;
     const checked = sanitizeCitationBounds(result?.answer || '', sources?.length || 0);
@@ -398,6 +401,14 @@ export class BrowserMLPipeline {
 
             // Filter out documents with empty text
             let documents = allDocuments.filter(doc => !doc.hasEmptyText);
+
+            // The map projection needs at least three points; fail early with a
+            // message people can act on instead of a UMAP error.
+            if (documents.length < MIN_DOCUMENTS) {
+                throw new Error(documents.length === 0
+                    ? `The "${textColumn}" column has no text in any row. Pick the column that holds the text.`
+                    : `Vectoria needs at least ${MIN_DOCUMENTS} rows with text to build a map. "${textColumn}" has ${documents.length}.`);
+            }
             // Rows with identical text stay separate documents: each carries its own
             // metadata, and survey counts depend on them. The embedder reuses one
             // vector per unique text, so keeping them costs little.

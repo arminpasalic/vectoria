@@ -57,6 +57,13 @@ test('a hyphen inside a word is not an exclusion', () => {
     assert.ok(matches('e-mail').includes('send an e-mail'));
 });
 
+test('a query of only operators or symbols matches nothing', () => {
+    for (const query of ['+', '-', '"', '"" ""', 'AND', 'NOT']) {
+        assert.deepEqual(matches(query), [], query);
+    }
+    assert.equal(matches('-dance').length, 4);
+});
+
 test('internal colour and cluster-name fields are not indexed', () => {
     const search = createSearch();
     const indexed = search.extractSearchableText({

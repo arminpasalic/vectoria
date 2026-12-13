@@ -553,7 +553,7 @@ class FastSearch {
 
             if (char === '"') {
                 if (inQuotes) {
-                    tokens.push({ type: 'phrase', value: current.trim() });
+                    if (current.trim()) tokens.push({ type: 'phrase', value: current.trim() });
                     current = '';
                     inQuotes = false;
                 } else {
@@ -611,6 +611,9 @@ class FastSearch {
 
     // Evaluate boolean query against documents
     _evaluateBooleanQuery(tokens) {
+        // Only operators or stray symbols ("+", "-", '"'): nothing to match
+        if (!tokens.some(token => token.type !== 'operator')) return [];
+
         const allDocIndices = new Set(this.searchIndex.keys());
         let result = new Set(allDocIndices);
         let currentOperation = 'AND';

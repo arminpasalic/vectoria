@@ -1704,6 +1704,8 @@ html.dark .import-dataset-desc code {
 }
 
 .recent-datasets-card {
+    /* A long file name must not widen the upload column; it truncates instead */
+    contain: inline-size;
     margin-bottom: 16px;
     padding: 16px 20px;
     border: 1px solid var(--surface-border);

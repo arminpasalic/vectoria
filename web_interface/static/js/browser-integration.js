@@ -2482,6 +2482,13 @@ async function handleSearchAPI(options) {
             });
         }
 
+        if (!String(body.query ?? '').trim()) {
+            return new Response(JSON.stringify({ error: 'query required', results: [] }), {
+                status: 400,
+                headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
         const payload = await handleBrowserSearch(
             body.query,
             body.search_type || 'fast',
