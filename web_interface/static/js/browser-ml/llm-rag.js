@@ -3,7 +3,7 @@
  * Runs the configured language model locally in the browser via WebGPU.
  */
 
-import { CreateWebWorkerMLCEngine, hasModelInCache, prebuiltAppConfig } from "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.86/+esm";
+import { CreateWebWorkerMLCEngine, hasModelInCache, prebuiltAppConfig } from "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm";
 import { getModelConstraints } from "../model-constraints.js";
 // Defaults are owned by config-manager.js. Never re-declare them here: this
 // file previously kept its own copies, which silently drifted out of sync.
@@ -166,12 +166,16 @@ export class BrowserRAG {
         return this.modelConstraints;
     }
 
+    _configuredReasoningMode() {
+        return window.ConfigManager?.getConfig()?.llm?.reasoning_mode
+            || this.reasoningMode
+            || 'direct';
+    }
+
     /** Append Qwen3's documented mode switch to the final user turn. */
     _applyReasoningSwitch(messages) {
         if (this.modelConstraints?.responseMode !== 'switchable') return messages;
-        const configuredMode = window.ConfigManager?.getConfig()?.llm?.reasoning_mode
-            || this.reasoningMode
-            || 'direct';
+        const configuredMode = this._configuredReasoningMode();
         const control = configuredMode === 'reasoning'
             ? this.modelConstraints?.thinkSwitch
             : this.modelConstraints?.noThinkSwitch;
@@ -190,6 +194,19 @@ export class BrowserRAG {
     /** Single choke point for everything handed to WebLLM's chat completions. */
     _chatMessages(messages) {
         return this._applyReasoningSwitch(normalizeWebLLMMessages(messages));
+    }
+
+    /**
+     * Request fields for models switched by WebLLM's enable_thinking flag.
+     * Direct mode starts the reply with an empty think block; reasoning mode
+     * leaves the reply header alone, as the model's own template does.
+     */
+    _reasoningRequestOptions() {
+        const model = this.modelConstraints;
+        if (model?.responseMode !== 'switchable' || model.thinkControl !== 'enable_thinking') return {};
+        return this._configuredReasoningMode() === 'reasoning'
+            ? {}
+            : { extra_body: { enable_thinking: false } };
     }
 
     /** Role-only prompt diagnostics. Never include user or document content. */
@@ -786,6 +803,7 @@ ${question}`;
             try {
                 this._emitOperationState(operation, 'generating');
                 const completion = await this.engine.chat.completions.create({
+                    ...this._reasoningRequestOptions(),
                     messages: this._chatMessages([{ role: 'user', content: userPrompt }]),
                     temperature: hydeTemperature,
                     max_tokens: maxTokens,
@@ -1028,6 +1046,7 @@ ${question}`;
 
         const generationStarted = Date.now();
         const completion = await this.engine.chat.completions.create({
+            ...this._reasoningRequestOptions(),
             messages: this._chatMessages([
                 { role: 'system', content: this.systemPrompt },
                 { role: 'user', content: retrieval.contextPrompt }
@@ -1704,6 +1723,7 @@ ${question}`;
             this._emitOperationState(operation, 'generating');
 
             const completion = await this.engine.chat.completions.create({
+                ...this._reasoningRequestOptions(),
                 messages: this._chatMessages(messages),
                 temperature,
                 max_tokens: maxTokens,
@@ -1756,6 +1776,7 @@ ${question}`;
             const repeatPenalty = options.repeatPenalty ?? freshConfig.repeat_penalty ?? this.repeatPenalty;
             this._emitOperationState(operation, 'generating');
             const completion = await this.engine.chat.completions.create({
+                ...this._reasoningRequestOptions(),
                 messages: orderedMessages,
                 temperature,
                 max_tokens: maxTokens,

@@ -72,6 +72,8 @@ const BrowserCapabilities = {
                 vendor: adapter.vendor || 'Unknown',
                 isFallbackAdapter: adapter.isFallbackAdapter || false
             };
+            // Several WebLLM libraries, the default model's included, need it
+            result.shaderF16 = Boolean(adapter.features?.has('shader-f16'));
 
             // Try to get device to confirm full support
             try {

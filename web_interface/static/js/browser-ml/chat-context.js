@@ -41,6 +41,8 @@ export function normalizeLocalAIError(error, context = {}) {
     } else if (/modelnotloaded|model not loaded|not initialized|reload\(\) never completed/.test(searchable)) {
         code = 'model_not_loaded';
         recoverable = true;
+    } else if (/featuresupporterror|requires feature shader-f16/.test(searchable)) {
+        code = 'gpu_feature_unsupported';
     } else if (/webgpu is not supported|webgpunotavailable|webgpunotfound|cannot find webgpu|cannot find adapter|webgpu is unavailable/.test(searchable)) {
         code = 'webgpu_unavailable';
     } else if (/worker|message channel|message port|disconnected|terminated/.test(searchable)) {

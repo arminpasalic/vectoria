@@ -5980,6 +5980,11 @@ function enhanceSettingsWithModelDownloads() {
                     };
                     tierEl.textContent = labels[constraints.ragTier] || labels.recommended;
                 }
+                const f16WarningEl = document.getElementById('model-change-f16-warning');
+                if (f16WarningEl) {
+                    const webgpu = window.browserCapabilities?.webgpu;
+                    f16WarningEl.hidden = !(constraints.requiresShaderF16 && webgpu?.supported && webgpu.shaderF16 === false);
+                }
                 clearVisualizationTransientState();
                 modal.style.display = 'flex';
 

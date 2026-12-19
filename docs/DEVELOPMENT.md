@@ -52,7 +52,7 @@ vectoria/
 │       ├── install-mcp.sh / .ps1
 │       └── samples/            # The "Load sample" dataset
 ├── mcp-server/                 # MCP server source (33 tools in tools/)
-├── scripts/                    # Build, syntax check, cache stamping
+├── scripts/                    # Build, syntax check, cache stamping, model audit
 └── tests/                      # node:test suites
 ```
 
@@ -73,3 +73,14 @@ vectoria/
 | `analysis.js` | Cross-tabs, aggregates, outliers, subsets | — |
 | `storage.js` | Datasets and caches in IndexedDB | localforage |
 | `index.js` | Runs the pipeline | — |
+
+## Chat model catalog
+
+Ask's models are listed in `static/js/model-constraints.js`. Their ids, download sizes, memory needs and `shader-f16` requirement come from the WebLLM version pinned in `llm-rag.js` and `llm-worker.js`. After you change that pin or add a model, re-measure them:
+
+```bash
+node scripts/audit-models.js           # report what differs (exits 1 if anything does)
+node scripts/audit-models.js --write   # update the catalog in place
+```
+
+The script reads the pinned build's `prebuiltAppConfig` and each model's files on Hugging Face, so it needs network access.

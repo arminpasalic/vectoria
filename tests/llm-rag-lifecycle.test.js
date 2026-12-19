@@ -225,6 +225,52 @@ test('Qwen3 applies the selected direct or reasoning switch to the final user tu
     assert.match(messages[0].content, /\/think$/);
 });
 
+test('MiniCPM5 switches through enable_thinking on every completion call', async () => {
+    const rag = createRAG();
+    rag.modelConstraints = { ...rag.modelConstraints, responseMode: 'switchable', hasThinkMode: true, thinkControl: 'enable_thinking' };
+
+    rag.reasoningMode = 'direct';
+    assert.deepEqual(JSON.parse(JSON.stringify(rag._reasoningRequestOptions())), { extra_body: { enable_thinking: false } });
+    // The flag replaces the text switch: the user turn is left untouched
+    assert.equal(rag._chatMessages([{ role: 'user', content: 'Answer this' }])[0].content, 'Answer this');
+    rag.reasoningMode = 'reasoning';
+    assert.deepEqual(JSON.parse(JSON.stringify(rag._reasoningRequestOptions())), {});
+
+    // Qwen3's soft switch and direct-only models never send the flag
+    rag.reasoningMode = 'direct';
+    rag.modelConstraints = { ...rag.modelConstraints, thinkControl: undefined, thinkSwitch: '/think', noThinkSwitch: '/no_think' };
+    assert.deepEqual(JSON.parse(JSON.stringify(rag._reasoningRequestOptions())), {});
+    rag.modelConstraints = { ...rag.modelConstraints, responseMode: 'direct', thinkControl: 'enable_thinking' };
+    assert.deepEqual(JSON.parse(JSON.stringify(rag._reasoningRequestOptions())), {});
+
+    const creates = rawSource.match(/this\.engine\.chat\.completions\.create\(\{\n\s*\.\.\.this\._reasoningRequestOptions\(\),/g) || [];
+    assert.equal(creates.length, (rawSource.match(/chat\.completions\.create\(/g) || []).length,
+        'every completion call must carry the reasoning request options');
+});
+
+test('direct mode hides the empty think block WebLLM puts in front of the answer', async () => {
+    const rag = createRAG();
+    rag.modelConstraints = { ...rag.modelConstraints, responseMode: 'switchable', hasThinkMode: true, thinkControl: 'enable_thinking' };
+    rag.reasoningMode = 'direct';
+    rag.ensureEngineReady = async () => {};
+    let request = null;
+    rag.engine = {
+        async resetChat() {},
+        chat: { completions: { async create(body) {
+            request = body;
+            return (async function* () {
+                yield { choices: [{ delta: { content: '<think>\n\n</think>\n\n' }, finish_reason: null }] };
+                yield { choices: [{ delta: { content: 'Grounded answer [Doc 1].' }, finish_reason: null }] };
+                yield { choices: [{ delta: {}, finish_reason: 'stop' }] };
+            })();
+        } } }
+    };
+    rag.isInitialized = true;
+    const result = await rag.generateFromMessages([{ role: 'user', content: 'Question' }]);
+    assert.equal(request.extra_body.enable_thinking, false);
+    assert.equal(result.answer, 'Grounded answer [Doc 1].');
+});
+
 test('chat metadata changes evidence text without changing retrieval ranking', async () => {
     const rag = createRAG();
     const calls = [];

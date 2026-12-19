@@ -18,7 +18,7 @@ There's no reranker picker. The model is fixed and pinned to a revision so resul
 
 ## Local chat models (WebLLM)
 
-Ask runs on [WebLLM](https://github.com/mlc-ai/web-llm) 0.2.86 over WebGPU. All models are prebuilt `q4f16_1` MLC builds from [huggingface.co/mlc-ai](https://huggingface.co/mlc-ai). Sizes are download sizes.
+Ask runs on [WebLLM](https://github.com/mlc-ai/web-llm) 0.2.89 over WebGPU. All models are prebuilt `q4f16_1` MLC builds from [huggingface.co/mlc-ai](https://huggingface.co/mlc-ai). Sizes are download sizes.
 
 | Model | Download | Notes |
 |---|---|---|
@@ -31,12 +31,17 @@ Ask runs on [WebLLM](https://github.com/mlc-ai/web-llm) 0.2.86 over WebGPU. All 
 | Ministral 3 3B Reasoning | 2.0 GB | Reasoning model |
 | Phi-4 mini Instruct | 2.2 GB | |
 | SmolLM2 1.7B Instruct | 1.0 GB | |
+| SmolLM3 3B | 1.8 GB | Reasoning model; it reasons when it chooses to (WebLLM's build can't switch thinking off cleanly) |
+| MiniCPM5 2B | 1.4 GB | Thinking can be turned on or off. English and Chinese |
+| LFM2.5 1.2B Instruct | 0.7 GB | Small and fast; best for single-source questions. LFM Open License, see below |
 | OLMo 2 1B / 7B Instruct | 0.9 / 4.1 GB | |
 | Qwen3 0.6B / 1.7B / 4B / 8B | 0.4 / 1.0 / 2.3 / 4.6 GB | Thinking can be turned on or off |
 | Qwen3.5 0.8B / 2B / 4B / 9B | 0.5 / 1.1 / 2.4 / 5.1 GB | Reasoning model |
 | DeepSeek R1 Distill (Llama 8B) | 4.5 GB | Reasoning model |
 
-Licenses differ between model families (Apache-2.0, MIT, the Gemma terms, the Llama community licenses and others). Read the original model card before you use a model's output commercially. The catalog lives in `web_interface/static/js/model-constraints.js`.
+Gemma 4, Gemma 2, SmolLM2, SmolLM3, MiniCPM5 and LFM2.5 need a GPU and browser with 16-bit shader support (`shader-f16`). Vectoria warns before you switch to one of them on a GPU without it.
+
+Licenses differ between model families (Apache-2.0, MIT, the Gemma terms, the Llama community licenses and others). Read the original model card before you use a model's output commercially. LFM2.5 uses the [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct/blob/main/LICENSE), which allows commercial use only for organizations under $10 million in annual revenue. The catalog lives in `web_interface/static/js/model-constraints.js`, and `scripts/audit-models.js` re-measures it against the pinned WebLLM build.
 
 ## Other browser runtimes
 

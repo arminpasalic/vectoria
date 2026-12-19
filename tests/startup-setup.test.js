@@ -9,6 +9,7 @@ const capabilities = await read('static/js/browser-capabilities.js');
 const pipeline = await read('static/js/browser-ml/index.js');
 const integration = await read('static/js/browser-integration.js');
 const chat = await read('static/js/chat-interface.js');
+const vectoria = await read('static/js/vectoria.js');
 
 test('a dismissed compatibility banner still returns capability results', () => {
     const body = capabilities.slice(capabilities.indexOf('async function initCapabilityCheck'));
@@ -48,5 +49,20 @@ test('a browser without WebGPU gets its own Ask message, without a pointless ret
     assert.equal(diagnostic.recoverable, false);
     assert.equal(normalizeLocalAIError(new Error('GPUDevice was lost')).code, 'gpu_device_lost');
     assert.match(chat, /webgpu_unavailable: "Ask's language model needs WebGPU/);
-    assert.match(chat, /message\.metadata\?\.errorCode !== 'webgpu_unavailable'/);
+    assert.match(chat, /!PERMANENT_LOCAL_AI_ERRORS\.has\(message\.metadata\?\.errorCode\)/);
+    assert.match(chat, /PERMANENT_LOCAL_AI_ERRORS = new Set\(\['webgpu_unavailable', 'gpu_feature_unsupported'\]\)/);
+});
+
+test('a GPU without shader-f16 is told why, at setup, on switching and in Ask', async () => {
+    const message = 'This model requires feature shader-f16, which is not yet supported by this browser.';
+    const error = Object.assign(new Error(message), { name: 'FeatureSupportError' });
+    const diagnostic = normalizeLocalAIError(error);
+    assert.equal(diagnostic.code, 'gpu_feature_unsupported');
+    assert.equal(diagnostic.recoverable, false);
+    assert.equal(normalizeLocalAIError(new Error(message)).code, 'gpu_feature_unsupported');
+    assert.match(chat, /gpu_feature_unsupported: "This model needs 16-bit GPU shaders/);
+    assert.match(integration, /requires feature shader-f16[\s\S]{0,40}\)\) \{\s*return "This GPU can't run the selected language model/);
+    assert.match(capabilities, /result\.shaderF16 = Boolean\(adapter\.features\?\.has\('shader-f16'\)\)/);
+    assert.match(index, /id="model-change-f16-warning" hidden/);
+    assert.match(vectoria, /constraints\.requiresShaderF16 && webgpu\?\.supported && webgpu\.shaderF16 === false/);
 });

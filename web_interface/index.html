@@ -87,14 +87,14 @@
     <link rel="preconnect" href="https://esm.run" crossorigin>
     <link rel="dns-prefetch" href="https://huggingface.co">
 
-    <link rel="stylesheet" href="static/css/main.css?v=2026-12-13-f786344">
-    <link rel="stylesheet" href="static/css/browser-ml.css?v=2026-12-13-f786344">
-    <link rel="stylesheet" href="static/css/explore-workbench.css?v=2026-12-13-f786344">
+    <link rel="stylesheet" href="static/css/main.css?v=2026-12-19-2b97848">
+    <link rel="stylesheet" href="static/css/browser-ml.css?v=2026-12-19-2b97848">
+    <link rel="stylesheet" href="static/css/explore-workbench.css?v=2026-12-19-2b97848">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.5.4/papaparse.min.js" integrity="sha512-LJUUW+TCoh758mcCIOz5+PksCz2wNpWSfm579AbOKWDOroG5UD75lmlFCnhn5x5nIt40WeKzNeyZaZjRA31UPQ==" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
 
-    <link rel="icon" type="image/svg+xml" href="static/img/favicon.svg?v=2026-12-13-f786344">
-    <link rel="apple-touch-icon" href="static/img/favicon.svg?v=2026-12-13-f786344">
+    <link rel="icon" type="image/svg+xml" href="static/img/favicon.svg?v=2026-12-19-2b97848">
+    <link rel="apple-touch-icon" href="static/img/favicon.svg?v=2026-12-19-2b97848">
     <script>
       window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
     </script>
@@ -1154,7 +1154,7 @@
                                     <div class="setting-row">
                                         <label for="quick-system-prompt"><span><i class="fas fa-comment-dots" aria-hidden="true"></i> System prompt</span></label>
                                         <textarea id="quick-system-prompt" class="form-control prompt-textarea" rows="4" placeholder="You are Vectoria, a careful document-research assistant that answers the user's questions about their data.&#10;Use retrieved Documents for dataset facts and cite every dataset claim with [Doc N]."></textarea>
-                                        <small id="think-mode-hint" class="form-help" hidden>This model uses reasoning/thinking. Add <code>/nothink</code> to the system prompt to disable it.</small>
+                                        <small id="think-mode-hint" class="form-help" hidden>This model can reason before it answers. Vectoria hides the reasoning; switchable models change mode under Settings → Models → Response mode.</small>
                                     </div>
                                     <div class="setting-row">
                                         <label for="quick-user-template"><span><i class="fas fa-file-alt" aria-hidden="true"></i> User template</span></label>
@@ -1555,6 +1555,9 @@
                 <p class="settings-confirmation-note">
                     <i class="fas fa-shield-alt"></i> Document-answer capability: <strong id="model-change-rag-tier"></strong>
                 </p>
+                <p class="settings-confirmation-note settings-confirmation-note-warning" id="model-change-f16-warning" hidden>
+                    <i class="fas fa-exclamation-triangle"></i> This GPU doesn't support 16-bit shaders (shader-f16), which this model needs. It won't load here.
+                </p>
                 <p class="settings-confirmation-note">
                     <i class="fas fa-sync-alt"></i> The page will reload to initialize the new model.
                 </p>
@@ -1774,26 +1777,26 @@
         
     </script>
 
-    <script type="module" src="static/js/config-manager.js?v=2026-12-13-f786344"></script>
-    <script type="module" src="static/js/model-constraints.js?v=2026-12-13-f786344"></script>
-    <script src="static/js/dom-safety.js?v=2026-12-13-f786344"></script>
-    <script src="static/js/viz.js?v=2026-12-13-f786344"></script>
-    <script src="static/js/webgl-renderer.js?v=2026-12-13-f786344"></script>
-    <script src="static/js/hyde-handler.js?v=2026-12-13-f786344"></script>
-    <script src="static/js/fast-search.js?v=2026-12-13-f786344"></script>
+    <script type="module" src="static/js/config-manager.js?v=2026-12-19-2b97848"></script>
+    <script type="module" src="static/js/model-constraints.js?v=2026-12-19-2b97848"></script>
+    <script src="static/js/dom-safety.js?v=2026-12-19-2b97848"></script>
+    <script src="static/js/viz.js?v=2026-12-19-2b97848"></script>
+    <script src="static/js/webgl-renderer.js?v=2026-12-19-2b97848"></script>
+    <script src="static/js/hyde-handler.js?v=2026-12-19-2b97848"></script>
+    <script src="static/js/fast-search.js?v=2026-12-19-2b97848"></script>
 
-    <script src="static/js/browser-capabilities.js?v=2026-12-13-f786344"></script>
-    <script src="static/js/generation-mode-controller.js?v=2026-12-13-f786344"></script>
+    <script src="static/js/browser-capabilities.js?v=2026-12-19-2b97848"></script>
+    <script src="static/js/generation-mode-controller.js?v=2026-12-19-2b97848"></script>
 
     <script type="module">
-        await import('./static/js/browser-integration.js?v=2026-12-13-f786344');
+        await import('./static/js/browser-integration.js?v=2026-12-19-2b97848');
     </script>
 
-    <script type="module" src="static/js/workspace-controller.js?v=2026-12-13-f786344"></script>
-    <script type="module" src="static/js/chat-interface.js?v=2026-12-13-f786344"></script>
+    <script type="module" src="static/js/workspace-controller.js?v=2026-12-19-2b97848"></script>
+    <script type="module" src="static/js/chat-interface.js?v=2026-12-19-2b97848"></script>
 
     <script type="module">
-        import { initializeBrowserML, prepareBrowserMLFromCache, setupDatasetSaveLoadHandlers, setupStopGenerationHandler, describeModelSetupError } from './static/js/browser-integration.js?v=2026-12-13-f786344';
+        import { initializeBrowserML, prepareBrowserMLFromCache, setupDatasetSaveLoadHandlers, setupStopGenerationHandler, describeModelSetupError } from './static/js/browser-integration.js?v=2026-12-19-2b97848';
 
         // Initialize once the DOM is ready. A module can finish loading after
         // DOMContentLoaded has fired, so check readyState instead of relying on
@@ -1827,7 +1830,7 @@
                         refreshing = true;
                         window.location.reload();
                     });
-                    navigator.serviceWorker.register('/sw.js?v=2026-12-13-f786344', { updateViaCache: 'none' })
+                    navigator.serviceWorker.register('/sw.js?v=2026-12-19-2b97848', { updateViaCache: 'none' })
                         .then(registration => registration.update().catch(() => {}))
                         .catch(err => console.warn('⚠️ Service worker registration failed:', err));
                 }
@@ -2066,9 +2069,9 @@
         }
     </script>
 
-    <script src="static/js/export-import.js?v=2026-12-13-f786344"></script>
+    <script src="static/js/export-import.js?v=2026-12-19-2b97848"></script>
 
-    <script src="static/js/vectoria.js?v=2026-12-13-f786344"></script>
+    <script src="static/js/vectoria.js?v=2026-12-19-2b97848"></script>
 
     <script>
     // One controller owns persisted mode, globals, runtime transitions, and UI
@@ -2148,7 +2151,7 @@
             // SharedWorker can otherwise survive a deploy and keep executing
             // an older relay URL for the lifetime of the browser profile.
             try {
-                const workerUrl = '/static/js/mcp-bridge-worker.js?v=2026-12-13-f786344';
+                const workerUrl = '/static/js/mcp-bridge-worker.js?v=2026-12-19-2b97848';
                 const workerVersion = new URL(workerUrl, window.location.href).searchParams.get('v');
                 mcpWorker = new SharedWorker(workerUrl, {
                     name: `vectoria-mcp-${workerVersion}`

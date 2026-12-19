@@ -96,7 +96,7 @@ test('model catalog only references ids that exist in the pinned web-llm build',
 test('download sizes use audited bytes and never infer bytes from shard count', () => {
     const model = catalogModule.MODEL_CONSTRAINTS['Llama-3.2-3B-Instruct-q4f16_1-MLC'];
     assert.equal(model.weightBytes, 1807423488);
-    assert.equal(model.downloadBytes, 1823433462);
+    assert.equal(model.downloadBytes, 1823639169);
     assert.equal(catalogModule.formatDecimalBytes(model.downloadBytes), '1.82 GB');
     assert.equal(model.vramRequiredMB4K, 2263.69);
     assert.notEqual(model.downloadBytes, 58 * 100 * 1024 * 1024);
@@ -136,14 +136,63 @@ test('no-thinking soft switch is only claimed where the vendor documents it', as
         .map(([id]) => id);
 
     assert.ok(withSwitch.length > 0);
-    // Qwen3 documents /no_think; Qwen3.5 documents only enable_thinking=False,
-    // which MLC's chat template does not expose.
+    // Qwen3 documents /no_think. MiniCPM5 switches through WebLLM's
+    // enable_thinking flag instead; Qwen3.5 has not been verified with it.
     assert.ok(withSwitch.every(id => id.startsWith('Qwen3-')), withSwitch.join(', '));
     assert.ok(withSwitch.every(id => MODEL_CONSTRAINTS[id].thinkSwitch === '/think'));
     for (const id of ['Qwen3.5-4B-q4f16_1-MLC', 'Qwen3.5-9B-q4f16_1-MLC']) {
         assert.equal(MODEL_CONSTRAINTS[id].noThinkSwitch, undefined);
         assert.equal(MODEL_CONSTRAINTS[id].hasThinkMode, true, `${id} still needs the think filter`);
     }
+});
+
+test('every switchable model has a way to switch', async () => {
+    const { MODEL_CONSTRAINTS } = await import('../web_interface/static/js/model-constraints.js?switchable');
+    const switchable = Object.entries(MODEL_CONSTRAINTS).filter(([, m]) => m.responseMode === 'switchable');
+    assert.ok(switchable.length >= 5);
+    for (const [id, model] of switchable) {
+        assert.equal(model.catalogGroup, 'switchable', id);
+        assert.equal(model.hasThinkMode, true, `${id} needs the think filter in reasoning mode`);
+        const softSwitch = Boolean(model.thinkSwitch && model.noThinkSwitch);
+        const flag = model.thinkControl === 'enable_thinking';
+        assert.ok(softSwitch !== flag, `${id} must use exactly one switching mechanism`);
+    }
+});
+
+test('the WebLLM 0.2.89 models are in the catalog with their measured sizes', async () => {
+    const { MODEL_CONSTRAINTS } = await import('../web_interface/static/js/model-constraints.js?webllm-0-2-89');
+    const smol = MODEL_CONSTRAINTS['SmolLM3-3B-q4f16_1-MLC'];
+    const minicpm = MODEL_CONSTRAINTS['MiniCPM5-2B-q4f16_1-MLC'];
+    const lfm = MODEL_CONSTRAINTS['LFM2.5-1.2B-Instruct-q4f16_1-MLC'];
+    assert.equal(minicpm.responseMode, 'switchable');
+    assert.equal(minicpm.thinkControl, 'enable_thinking');
+    assert.equal(minicpm.noThinkSwitch, undefined);
+    // MLC's SmolLM3 template always says "Reasoning Mode: /think", so an empty
+    // think block contradicts it; it is offered as a reasoning model.
+    assert.equal(smol.responseMode, 'reasoning');
+    assert.equal(smol.catalogGroup, 'reasoning');
+    assert.equal(smol.thinkControl, undefined);
+    assert.equal(smol.hasThinkMode, true);
+    assert.equal(lfm.responseMode, 'direct');
+    assert.equal(lfm.catalogGroup, 'direct');
+    assert.equal(lfm.hasThinkMode, undefined);
+    assert.equal(lfm.ragTier, 'limited');
+    assert.equal(smol.weightBytes, 1729957888);
+    assert.equal(minicpm.weightBytes, 1415925760);
+    assert.equal(lfm.weightBytes, 658503168);
+    assert.equal(catalogModule.formatDecimalBytes(lfm.downloadBytes), '669 MB');
+    for (const model of [smol, minicpm, lfm]) assert.equal(model.requiresShaderF16, true);
+    assert.equal(MODEL_CONSTRAINTS['Llama-3.2-3B-Instruct-q4f16_1-MLC'].requiresShaderF16, false);
+    assert.equal(MODEL_CONSTRAINTS['gemma-4-E2B-it-q4f16_1-MLC'].requiresShaderF16, true);
+});
+
+test('the catalog header names the pinned web-llm build and the audit script', async () => {
+    const catalog = await readFile(new URL('../web_interface/static/js/model-constraints.js', import.meta.url), 'utf8');
+    const pinned = rag.match(/@mlc-ai\/web-llm@(\d+\.\d+\.\d+)\//)[1];
+    assert.match(catalog.slice(0, 900), new RegExp(`@mlc-ai/web-llm ${pinned.replace(/\./g, '\\.')}'s prebuiltAppConfig`));
+    assert.match(catalog.slice(0, 900), /scripts\/audit-models\.js/);
+    const script = await readFile(new URL('../scripts/audit-models.js', import.meta.url), 'utf8');
+    assert.match(script, /x-linked-size/);
 });
 
 test('every supported model exposes a non-blocking RAG tier and verified-schema flag', async () => {

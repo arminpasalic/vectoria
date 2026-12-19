@@ -313,6 +313,9 @@ window.getCurrentRAGScope = determineRAGScope;
  */
 export function describeModelSetupError(error) {
     const message = String(error?.message || error || '');
+    if (/requires feature shader-f16/i.test(message)) {
+        return "This GPU can't run the selected language model (it needs shader-f16). Choose another model in Settings → Models, such as Llama 3.2 3B.";
+    }
     if (/webgpu|cannot find adapter/i.test(message)) {
         return "This browser can't run the language model (WebGPU is unavailable). Use a recent Chrome, Edge or Brave for Ask.";
     }

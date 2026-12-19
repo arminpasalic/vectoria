@@ -4549,6 +4549,15 @@ body.scrolling .text-item:hover {
     font-size: 0.9em;
 }
 
+.settings-confirmation-note-warning {
+    color: var(--warning-color);
+    font-weight: 600;
+}
+
+.settings-confirmation-note-warning[hidden] {
+    display: none;
+}
+
 .settings-confirmation-danger {
     color: var(--error-color);
     font-weight: 600;

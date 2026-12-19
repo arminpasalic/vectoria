@@ -44,8 +44,11 @@ const elements = {};
 const LOCAL_AI_ERROR_MESSAGES = {
     context_window_exceeded: "This question is too long for the model's context window. Shorten it, or choose a larger context window in Settings → Models.",
     gpu_device_lost: 'The GPU stopped responding. Reload the page, then ask again.',
-    webgpu_unavailable: "Ask's language model needs WebGPU, which this browser doesn't have. Use a recent Chrome, Edge or Brave, or connect an AI client in Settings → MCP integration."
+    webgpu_unavailable: "Ask's language model needs WebGPU, which this browser doesn't have. Use a recent Chrome, Edge or Brave, or connect an AI client in Settings → MCP integration.",
+    gpu_feature_unsupported: "This model needs 16-bit GPU shaders (shader-f16), which this GPU or browser doesn't support. Choose another model in Settings → Models, such as Llama 3.2 3B or Qwen3 4B."
 };
+// Errors that no retry can fix in this browser
+const PERMANENT_LOCAL_AI_ERRORS = new Set(['webgpu_unavailable', 'gpu_feature_unsupported']);
 let settingsPanelHome = null;
 let settingsPanelBreakpoint = null;
 
@@ -605,9 +608,9 @@ function createMessageElement(message) {
         copy.addEventListener('click', () => copyMessage(message, copy));
         actions.append(copy);
     }
-    // A browser without WebGPU can never answer, so retrying would only fail again
+    // A browser without WebGPU (or shader-f16) can never answer, so retrying would only fail again
     if (message.role === 'assistant' && ['error', 'interrupted', 'stopped'].includes(message.status)
-        && message.metadata?.errorCode !== 'webgpu_unavailable') {
+        && !PERMANENT_LOCAL_AI_ERRORS.has(message.metadata?.errorCode)) {
         const retry = document.createElement('button');
         retry.type = 'button';
         retry.className = 'chat-retry-btn';
