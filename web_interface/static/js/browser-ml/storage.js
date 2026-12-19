@@ -317,6 +317,17 @@ export class BrowserStorage {
     }
 
     /**
+     * Store a dataset's manual/AI cluster labels with its metadata, so they
+     * survive a reload or a switch to another dataset.
+     */
+    async saveClusterLabels(datasetId, labels) {
+        const metadata = await this.metadataStore.getItem(datasetId);
+        if (!metadata) return false;
+        await this.metadataStore.setItem(datasetId, { ...metadata, customClusterLabels: labels });
+        return true;
+    }
+
+    /**
      * Check if dataset exists
      */
     async hasDataset(datasetId) {

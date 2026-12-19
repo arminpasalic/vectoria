@@ -41,13 +41,13 @@ test('settings have a persistent app-header entry and restore invoking focus', (
     assert.match(vectoria, /advancedSettingsInvoker\?\.isConnected[\s\S]*?advancedSettingsInvoker\.focus\(\)/);
 });
 
-test('theme switching is a full-width settings action labelled with the destination theme', () => {
-    assert.match(index, /id="theme-toggle"[^>]*class="theme-toggle-setting-btn"[^>]*aria-label="Switch to dark mode"/);
+test('theme switching is a full-width "Dark mode" switch that is on in dark mode', () => {
+    assert.match(index, /id="theme-toggle"[^>]*class="theme-toggle-setting-btn"[^>]*role="switch"[^>]*aria-label="Dark mode"/);
     assert.match(index, /id="theme-toggle-label">Dark mode/);
     assert.match(css, /\.theme-toggle-setting-btn\s*\{[\s\S]*?width:\s*100%[\s\S]*?min-height:\s*46px/);
-    assert.match(vectoria, /const targetTheme = normalized === 'dark' \? 'light' : 'dark'/);
-    assert.match(vectoria, /label\.textContent = actionText/);
-    assert.match(vectoria, /btn\.classList\.toggle\('is-dark', normalized === 'dark'\)/);
+    assert.match(vectoria, /label\.textContent = 'Dark mode'/);
+    assert.match(vectoria, /btn\.setAttribute\('aria-checked', String\(isDark\)\)/);
+    assert.match(vectoria, /btn\.classList\.toggle\('is-dark', isDark\)/);
 });
 
 test('settings controls share aligned icons, inputs, and right-aligned toggles', () => {

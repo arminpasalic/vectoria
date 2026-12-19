@@ -7,7 +7,7 @@ export function registerDatasetTools(server, bridge) {
     {},
     async () => {
       const result = await bridge.call('GET /bridge/status', {}, 10000);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 
@@ -17,7 +17,7 @@ export function registerDatasetTools(server, bridge) {
     {},
     async () => {
       const result = await bridge.call('GET /bridge/dataset_info', {}, 10000);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 }

@@ -35,6 +35,12 @@ import {
 import { BrowserReranker } from './reranker.js';
 import { rerankAndDiversify } from './retrieval-ranking.js';
 
+// Evidence budget for context handed to an external model (MCP or connected AI)
+const EXTERNAL_CONTEXT_TOKENS = 8000;
+
+// UMAP cannot lay out fewer points (it fails with an undefined error at 2)
+const MIN_DOCUMENTS = 3;
+
 function applyCitationSafety(result, sources) {
     if (result?.metadata?.wasStopped) return result;
     const checked = sanitizeCitationBounds(result?.answer || '', sources?.length || 0);
@@ -102,7 +108,7 @@ export class BrowserMLPipeline {
      * window.setClusterNames map so the WebGL viz tooltip / legend pick it up
      * for free, and dispatches a DOM event so other UI can react.
      */
-    setCustomClusterLabel(clusterId, label, source = 'mcp') {
+    setCustomClusterLabel(clusterId, label, source = 'mcp', { persist = true } = {}) {
         const cid = Number(clusterId);
         if (!Number.isFinite(cid) || typeof label !== 'string') return false;
         // Strip markdown/quotes an AI may wrap the label in (e.g. "**Topic**").
@@ -110,6 +116,7 @@ export class BrowserMLPipeline {
         if (!cleaned) return false;
         const entry = { label: cleaned, source, updated_at: Date.now() };
         this.customClusterLabels.set(cid, entry);
+        if (persist) this._persistClusterLabels();
 
         if (typeof window !== 'undefined') {
             try {
@@ -131,6 +138,21 @@ export class BrowserMLPipeline {
 
     getCustomClusterLabel(clusterId) {
         return this.customClusterLabels.get(Number(clusterId)) || null;
+    }
+
+    removeCustomClusterLabel(clusterId) {
+        const removed = this.customClusterLabels.delete(Number(clusterId));
+        if (removed) this._persistClusterLabels();
+        return removed;
+    }
+
+    _persistClusterLabels() {
+        const datasetId = this.currentDatasetId;
+        if (!datasetId || !this.storage?.saveClusterLabels) return;
+        const labels = [...this.customClusterLabels.entries()]
+            .map(([cluster_id, entry]) => ({ cluster_id, label: entry.label, source: entry.source }));
+        this.storage.saveClusterLabels(datasetId, labels)
+            .catch(error => console.warn('Could not save cluster labels:', error.message));
     }
 
     async hashCanonical(obj) { return _hashCanonical(obj); }
@@ -258,7 +280,8 @@ export class BrowserMLPipeline {
         } = callbacks;
         const {
             deferModels = false,
-            releaseAfterInitialize = false
+            releaseAfterInitialize = false,
+            skipLLM = false
         } = options;
 
         try {
@@ -283,9 +306,20 @@ export class BrowserMLPipeline {
                 // download flow never keeps both model runtimes resident together.
                 if (releaseAfterInitialize) this.embeddings.suspendWorker('models-cached');
 
-                await this.rag.initialize(onLLMProgress);
-                if (releaseAfterInitialize && !this.rag.workerUnloaded) {
-                    this.rag.suspendWorker('models-cached');
+                // The map, search and processing need only embeddings. A language
+                // model that can't download (no WebGPU, network, storage) leaves
+                // Ask to retry on first use instead of blocking the whole app.
+                this.llmSetupError = null;
+                if (!skipLLM) {
+                    try {
+                        await this.rag.initialize(onLLMProgress);
+                        if (releaseAfterInitialize && !this.rag.workerUnloaded) {
+                            this.rag.suspendWorker('models-cached');
+                        }
+                    } catch (error) {
+                        console.warn('Language model setup failed; continuing without it:', error);
+                        this.llmSetupError = error;
+                    }
                 }
             }
 
@@ -382,12 +416,21 @@ export class BrowserMLPipeline {
 
             // Filter out documents with empty text
             let documents = allDocuments.filter(doc => !doc.hasEmptyText);
-            const { documents: uniqueDocuments, duplicateCount } = this._deduplicateDocuments(documents);
-            documents = uniqueDocuments;
-            const duplicatesRemoved = duplicateCount;
+
+            // The map projection needs at least three points; fail early with a
+            // message people can act on instead of a UMAP error.
+            if (documents.length < MIN_DOCUMENTS) {
+                throw new Error(documents.length === 0
+                    ? `The "${textColumn}" column has no text in any row. Pick the column that holds the text.`
+                    : `Vectoria needs at least ${MIN_DOCUMENTS} rows with text to build a map. "${textColumn}" has ${documents.length}.`);
+            }
+            // Rows with identical text stay separate documents: each carries its own
+            // metadata, and survey counts depend on them. The embedder reuses one
+            // vector per unique text, so keeping them costs little.
+            const duplicatesRemoved = this._countRepeatedTexts(documents);
 
             const emptyMessage = `${emptyRowCount} dropped due to empty text`;
-            const duplicateMessage = duplicatesRemoved > 0 ? `, ${duplicatesRemoved} duplicates removed` : '';
+            const duplicateMessage = duplicatesRemoved > 0 ? `, ${duplicatesRemoved} share text with another row` : '';
             updateProgress('extracting', 0.15, `Prepared ${documents.length} documents (${emptyMessage}${duplicateMessage})`);
 
             // 3. Generate embeddings - 3-TIER STRATEGY (20% → 50%)
@@ -555,10 +598,11 @@ export class BrowserMLPipeline {
 
             // Chunk BM25 for hybrid RAG retrieval
             const chunkBM25Search = new BM25Search();
+            // chunk_index keeps keyword-only chunks in reading order, as on reload
             let chunkDocs = chunks.map(chunk => ({
                 id: chunk.chunk_id,
                 text: chunk.text,
-                metadata: chunk.metadata
+                metadata: { ...chunk.metadata, chunk_index: chunk.position }
             }));
             let chunkIds = chunks.map(c => c.chunk_id);
             chunkBM25Search.buildIndex(chunkDocs, chunkIds);
@@ -1313,7 +1357,8 @@ export class BrowserMLPipeline {
             systemPrompt,
             userTemplate,
             contextWindow,
-            maxOutputTokens,
+            // Reasoning needs room in the window; the planner still caps it at 40%
+            maxOutputTokens: this.rag.reasoningTokenBudget(maxOutputTokens),
             includeMetadata,
             metadataFields,
             maxSources: numResults,
@@ -1383,6 +1428,9 @@ export class BrowserMLPipeline {
         const textToEmbed = options.hydeText || question;
         const questionEmbedding = await this.embeddings.embedSingle(textToEmbed, { mode: 'query' });
         const result = await this.rag.retrieveContext(question, questionEmbedding, {
+            // This context goes to an external model (MCP client or connected
+            // AI), not the local 4K one, so it gets room for full passages
+            contextTokenBudget: EXTERNAL_CONTEXT_TOKENS,
             ...options,
             allowedDocIds
         });
@@ -1525,6 +1573,10 @@ export class BrowserMLPipeline {
         };
         this.currentDatasetId = datasetId;
 
+        for (const { cluster_id, label, source } of data.metadata?.customClusterLabels || []) {
+            this.setCustomClusterLabel(cluster_id, label, source, { persist: false });
+        }
+
         if (typeof document !== 'undefined') {
             document.dispatchEvent(new CustomEvent('vectoria:dataset-changed', {
                 detail: { datasetId, reason: 'loaded' }
@@ -1548,24 +1600,16 @@ export class BrowserMLPipeline {
     }
 
     /**
-     * Remove duplicate documents by exact text match, keeping the first occurrence.
+     * Count documents whose text exactly repeats an earlier document's text.
      */
-    _deduplicateDocuments(documents) {
-        const uniqueDocuments = [];
+    _countRepeatedTexts(documents) {
         const seenTexts = new Set();
-        let duplicateCount = 0;
-
+        let repeated = 0;
         for (const doc of documents) {
-            const key = doc.text;
-            if (seenTexts.has(key)) {
-                duplicateCount++;
-                continue;
-            }
-            seenTexts.add(key);
-            uniqueDocuments.push(doc);
+            if (seenTexts.has(doc.text)) repeated++;
+            else seenTexts.add(doc.text);
         }
-
-        return { documents: uniqueDocuments, duplicateCount };
+        return repeated;
     }
 
     /**

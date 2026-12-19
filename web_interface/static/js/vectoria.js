@@ -216,17 +216,17 @@ function applyThemePreference(theme, skipTransition) {
     ['theme-toggle'].forEach(id => {
         const btn = document.getElementById(id);
         if (!btn) return;
+        // A switch labelled with the state it controls: "Dark mode", on when dark
+        const isDark = normalized === 'dark';
         const icon = btn.querySelector('i');
-        if (icon) {
-            icon.className = normalized === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
-        }
-        const targetTheme = normalized === 'dark' ? 'light' : 'dark';
-        const actionText = `${targetTheme[0].toUpperCase()}${targetTheme.slice(1)} mode`;
+        if (icon) icon.className = 'fas fa-moon';
         const label = btn.querySelector('#theme-toggle-label');
-        if (label) label.textContent = actionText;
-        btn.classList.toggle('is-dark', normalized === 'dark');
-        btn.setAttribute('aria-label', `Switch to ${targetTheme} mode`);
-        btn.setAttribute('title', `Switch to ${targetTheme} mode`);
+        if (label) label.textContent = 'Dark mode';
+        btn.classList.toggle('is-dark', isDark);
+        btn.setAttribute('role', 'switch');
+        btn.setAttribute('aria-checked', String(isDark));
+        btn.setAttribute('aria-label', 'Dark mode');
+        btn.setAttribute('title', isDark ? 'Switch to light mode' : 'Switch to dark mode');
     });
 
     updateLogoForTheme(normalized);
@@ -671,7 +671,7 @@ function renameCluster(clusterId, newName) {
         // Empty name = reset to default
         customClusterNames.delete(clusterId);
         clusterLabelProvenance.delete(clusterId);
-        window.browserML?.pipeline?.customClusterLabels?.delete?.(clusterId);
+        window.browserML?.pipeline?.removeCustomClusterLabel?.(clusterId);
     } else {
         if (!window.browserML?.pipeline?.setCustomClusterLabel?.(clusterId, trimmedName, 'manual')) {
             customClusterNames.set(clusterId, trimmedName);
@@ -1031,7 +1031,7 @@ function getClusterLabelAvailability() {
     const externalReady = bridgeEnabled && connected && compatible;
     let externalReason = '';
     if (!bridgeEnabled) {
-        externalReason = 'Enable MCP Bridge in Settings → Integrations first.';
+        externalReason = 'Enable MCP Bridge in Settings → MCP integration first.';
     } else if (!compatible) {
         externalReason = 'The local MCP relay is outdated. Reinstall Vectoria MCP and restart your AI client.';
     } else if (!connected) {
@@ -1315,7 +1315,6 @@ document.addEventListener('DOMContentLoaded', function() {
     initializeDownloadButtons();
     
     // Set up warning when closing browser with processed data
-    setupCloseWarning();
     
     // Initialize settings functionality
     initializeSettingsUI();
@@ -1361,33 +1360,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
 
 
-// Function to check if user has processed data that would be lost
-function hasUnsavedData() {
-    // Check if there's processed data in the pipeline
-    const pipeline = window.browserML?.pipeline;
-    if (pipeline?.currentDataset?.documents?.length > 0) {
-        return true;
-    }
-    // Also check for visualization data
-    if (window.currentDataset?.length > 0 || window.canvasData?.length > 0) {
-        return true;
-    }
-    return false;
-}
-
-// Function to set up warning when closing browser with processed data
-function setupCloseWarning() {
-    window.addEventListener('beforeunload', function(event) {
-        // Only show warning if there's processed data
-        if (hasUnsavedData()) {
-            // Standard way to trigger the browser's "Leave site?" dialog
-            event.preventDefault();
-            // For older browsers, return a string (modern browsers show generic message)
-            event.returnValue = 'You have processed data that will be lost if you leave. Are you sure?';
-            return event.returnValue;
-        }
-    });
-}
+// No "Leave site?" warning outside processing: datasets, cluster labels and Ask
+// history are saved in IndexedDB and reopen from Recent datasets. The warning
+// during processing lives in browser-integration.js.
 
 // Scroll performance hints centralized in height-matcher.js
 function initScrollPerfToggle() {
@@ -1599,6 +1574,7 @@ function initCSVUpload() {
         const statsPanel = document.getElementById('data-stats-panel');
         if (statsPanel) statsPanel.style.display = 'none';
     }
+    window.resetUploadForm = resetUploadForm;
 
     uploadForm.addEventListener('submit', function(e) {
         e.preventDefault();
@@ -1917,9 +1893,9 @@ function showProcessingSummaryModal(data) {
                         </svg>
                     </span>
                     <div>
-                        <p class="processing-summary-note-title">Duplicates Removed</p>
+                        <p class="processing-summary-note-title">Repeated Text</p>
                         <p class="processing-summary-note-body">
-                            ${duplicateCount} duplicate entr${duplicateCount !== 1 ? 'ies were' : 'y was'} removed prior to embedding.
+                            ${duplicateCount} row${duplicateCount !== 1 ? 's repeat' : ' repeats'} another row's text. All rows were kept, so counts stay accurate.
                         </p>
                     </div>
                 </section>
@@ -2577,7 +2553,8 @@ function getSortedMetadataEntries(point) {
     
     const metadataEntries = [];
     for (const [key, value] of Object.entries(point)) {
-        if (!METADATA_EXCLUDED_KEYS.includes(key) && value !== null && value !== undefined && value !== '') {
+        if (!METADATA_EXCLUDED_KEYS.includes(key) && value !== null && value !== undefined && value !== ''
+            && !(Array.isArray(value) && value.length === 0)) {
             metadataEntries.push({ key, value });
         }
     }
@@ -2694,7 +2671,7 @@ function formatMetadataValue(value) {
     if (typeof value === 'number') {
         // Check if it's an integer or float
         if (Number.isInteger(value)) {
-            return `<span class="number-int">${value.toLocaleString()}</span>`;
+            return `<span class="number-int">${String(value)}</span>`; // raw cell value: no grouping (years, IDs)
         } else {
             return `<span class="number-float">${value.toFixed(3)}</span>`;
         }
@@ -2749,7 +2726,7 @@ function formatMetadataPreviewValue(value) {
         displayValue = value ? 'True' : 'False';
     } else if (typeof value === 'number') {
         displayValue = Number.isInteger(value)
-            ? value.toLocaleString()
+            ? String(value) // raw cell value: no grouping (years, IDs)
             : (Math.round(value * 100) / 100).toString();
     } else if (typeof value === 'string') {
         displayValue = value.trim();
@@ -6003,6 +5980,11 @@ function enhanceSettingsWithModelDownloads() {
                     };
                     tierEl.textContent = labels[constraints.ragTier] || labels.recommended;
                 }
+                const f16WarningEl = document.getElementById('model-change-f16-warning');
+                if (f16WarningEl) {
+                    const webgpu = window.browserCapabilities?.webgpu;
+                    f16WarningEl.hidden = !(constraints.requiresShaderF16 && webgpu?.supported && webgpu.shaderF16 === false);
+                }
                 clearVisualizationTransientState();
                 modal.style.display = 'flex';
 
@@ -6208,8 +6190,11 @@ function enhanceSettingsWithModelDownloads() {
                     const estimate = await navigator.storage.estimate();
                     const usage = estimate.usage || 0;
                     const quota = estimate.quota || 0;
-                    const available = Math.max(0, quota - usage);
-                    const percentUsed = quota > 0 ? (usage / quota) * 100 : 0;
+                    // Brave reports a fixed, made-up quota that can be below current
+                    // usage; a quota smaller than usage tells us nothing.
+                    const quotaKnown = quota > 0 && usage <= quota;
+                    const available = quotaKnown ? quota - usage : 0;
+                    const percentUsed = quotaKnown ? (usage / quota) * 100 : 0;
                     const isPersistent = typeof navigator.storage.persisted === 'function'
                         ? await navigator.storage.persisted()
                         : null;
@@ -6245,19 +6230,19 @@ function enhanceSettingsWithModelDownloads() {
                             storageUsedLabel.textContent = `${formatSize(usage)} used`;
                         }
                         if (storagePercentLabel) {
-                            storagePercentLabel.textContent = quota > 0
+                            storagePercentLabel.textContent = quotaKnown
                                 ? `${percentUsed.toFixed(1)}% of current site quota`
-                                : 'Current site quota unavailable';
+                                : 'Site quota not reported by this browser';
                         }
                         if (storageAvailableLabel) {
-                            storageAvailableLabel.textContent = quota > 0
+                            storageAvailableLabel.textContent = quotaKnown
                                 ? `~${formatSize(available)} estimated remaining`
                                 : 'Remaining space unavailable';
                         }
 
                         const detailLabels = {
-                            indexedDB: 'Datasets & indexes',
-                            caches: 'Model & app caches',
+                            indexedDB: 'Datasets & chat models',
+                            caches: 'Embedding model & app files',
                             serviceWorkerRegistrations: 'Service worker',
                             fileSystem: 'Browser files'
                         };
@@ -6265,18 +6250,20 @@ function enhanceSettingsWithModelDownloads() {
                             .filter(([key, value]) => detailLabels[key] && Number(value) > 0)
                             .map(([key, value]) => `<div class="storage-breakdown-item"><span>${detailLabels[key]}</span><strong>${formatSize(Number(value))}</strong></div>`)
                             .join('');
-                        const quotaText = quota > 0 ? formatSize(quota) : 'not reported';
+                        const usageText = quotaKnown
+                            ? `vectoria.app is using ${formatSize(usage)} of its current ${formatSize(quota)} browser allowance.`
+                            : `vectoria.app is using ${formatSize(usage)}. This browser doesn't report a usable allowance for the site.`;
                         const persistenceText = isPersistent === true
                             ? 'The browser has granted persistent storage.'
                             : isPersistent === false
                                 ? 'The browser may reclaim this site data under storage pressure.'
                                 : 'Storage retention is managed by your browser.';
-                        const pressureText = quota > 0 && percentUsed >= 85
+                        const pressureText = quotaKnown && percentUsed >= 85
                             ? '<br><strong>Nearly full:</strong> reset Vectoria data if you need to free this browser quota.'
                             : '';
 
                         storageDetails.innerHTML = `
-                            <p class="storage-explanation"><strong>What this means:</strong> vectoria.app is using ${formatSize(usage)} of its current ${quotaText} browser allowance. This is an estimate for this site—not your device's free disk space—and the allowance can change. ${persistenceText}${pressureText}</p>
+                            <p class="storage-explanation"><strong>What this means:</strong> ${usageText} This is an estimate for this site—not your device's free disk space—and the allowance can change. ${persistenceText}${pressureText}</p>
                             ${breakdown ? `<div class="storage-breakdown" aria-label="Reported storage breakdown">${breakdown}</div>` : ''}
                         `;
 
@@ -6454,8 +6441,9 @@ window.applyRAGSettingsToForms = applyRAGSettingsToForms;
 
 // Setting restrictions functionality
 let isFileProcessed = false;
+// The chat model is not tied to a dataset (switching it confirms and reloads),
+// so it stays editable; only settings baked into the embeddings are locked.
 const restrictedSettings = [
-    'llm-model-id',
     'embedding-batch-size',
     'embedding-max-length',
     'embedding-tokens-per-batch'
@@ -8721,6 +8709,7 @@ function initializeExportImportHandlers() {
                 const result = await importDataset(file);
 
                 if (result.success) {
+                    removeOlderSampleCopies();
                     await updateVisualizationWithLoadedData(result.data);
 
                     if (window.loadMetadataFromProcessedData) {
@@ -8811,6 +8800,162 @@ async function updateVisualizationWithLoadedData(vizData) {
     }
 
     updateExportButtonVisibility();
+}
+
+// ---- Recent datasets ----
+// Every processed or imported dataset is saved in IndexedDB. The upload screen
+// lists them so people can switch datasets and come back after a reload.
+const SAMPLE_DATASET_FILE = 'sampledata.json';
+const MAX_RECENT_DATASETS = 8;
+
+async function listSavedDatasets() {
+    const storage = window.browserML?.pipeline?.storage;
+    if (!storage?.listDatasets) return [];
+    try {
+        return await storage.listDatasets();
+    } catch (error) {
+        console.warn('Could not list saved datasets:', error);
+        return [];
+    }
+}
+
+async function renderRecentDatasets() {
+    const card = document.getElementById('recent-datasets');
+    const list = document.getElementById('recent-datasets-list');
+    if (!card || !list) return;
+    // The sample has its own card and reloads in seconds, so it isn't listed.
+    const datasets = (await listSavedDatasets())
+        .filter(dataset => dataset.fileName !== SAMPLE_DATASET_FILE)
+        .slice(0, MAX_RECENT_DATASETS);
+    const currentId = window.browserML?.pipeline?.currentDatasetId;
+    list.replaceChildren(...datasets.map(dataset => buildRecentDatasetRow(dataset, dataset.id === currentId)));
+    card.hidden = datasets.length === 0;
+}
+
+function buildRecentDatasetRow(dataset, isCurrent) {
+    const row = document.createElement('li');
+    row.className = 'recent-dataset-row';
+
+    const info = document.createElement('div');
+    info.className = 'recent-dataset-info';
+    const name = document.createElement('span');
+    name.className = 'recent-dataset-name';
+    name.textContent = dataset.fileName || 'Untitled dataset';
+    name.title = name.textContent;
+    const meta = document.createElement('span');
+    meta.className = 'recent-dataset-meta';
+    const count = Number(dataset.numDocuments) || 0;
+    const when = dataset.timestamp
+        ? new Date(dataset.timestamp).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+        : '';
+    meta.textContent = [`${count.toLocaleString()} document${count === 1 ? '' : 's'}`, when, isCurrent ? 'open now' : '']
+        .filter(Boolean).join(' · ');
+    info.append(name, meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'recent-dataset-actions';
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'btn btn-secondary';
+    open.textContent = isCurrent ? 'Back to it' : 'Open';
+    open.addEventListener('click', () => openSavedDataset(dataset.id, open));
+    actions.append(open);
+
+    if (!isCurrent) {
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'btn btn-outline recent-dataset-delete';
+        remove.setAttribute('aria-label', `Delete ${name.textContent}`);
+        remove.title = 'Delete';
+        remove.innerHTML = '<i class="fas fa-trash-can" aria-hidden="true"></i>';
+        remove.addEventListener('click', () => confirmDeleteSavedDataset(dataset, actions));
+        actions.append(remove);
+    }
+
+    row.append(info, actions);
+    return row;
+}
+
+function confirmDeleteSavedDataset(dataset, actions) {
+    // Inline confirmation: deleting is permanent, and a native confirm() would
+    // block the page.
+    const previous = [...actions.childNodes];
+    const prompt = document.createElement('span');
+    prompt.textContent = 'Delete for good?';
+    const confirm = document.createElement('button');
+    confirm.type = 'button';
+    confirm.className = 'btn btn-danger';
+    confirm.textContent = 'Delete';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'btn btn-secondary';
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', () => actions.replaceChildren(...previous));
+    confirm.addEventListener('click', async () => {
+        confirm.disabled = true;
+        try {
+            await window.browserML.pipeline.storage.deleteDataset(dataset.id);
+            showToast(`Deleted ${dataset.fileName || 'dataset'}`, 'success');
+        } catch (error) {
+            showToast(`Could not delete: ${error.message}`, 'error');
+        }
+        renderRecentDatasets();
+    });
+    actions.replaceChildren(prompt, confirm, cancel);
+    confirm.focus();
+}
+
+async function openSavedDataset(datasetId, button) {
+    const pipeline = window.browserML?.pipeline;
+    if (!pipeline) return;
+    if (datasetId === pipeline.currentDatasetId) {
+        activateTab('explore-tab');
+        return;
+    }
+    const label = button.textContent;
+    button.disabled = true;
+    button.textContent = 'Opening…';
+    try {
+        await pipeline.loadDataset(datasetId);
+        await updateVisualizationWithLoadedData({ metadataSchema: pipeline.currentDataset?.metadataSchema });
+        await window.loadMetadataFromProcessedData?.();
+        await window.populateRAGMetadataFields?.();
+        activateTab('explore-tab');
+    } catch (error) {
+        console.error('Could not open saved dataset:', error);
+        showToast(`Could not open dataset: ${error.message}`, 'error');
+        button.disabled = false;
+        button.textContent = label;
+    }
+}
+
+function startNewDataset() {
+    window.VectoriaWorkspace?.handleEscape?.();
+    window.resetUploadForm?.();
+    activateTab('upload-tab');
+    window.scrollTo({ top: 0 });
+    renderRecentDatasets();
+    if (window.browserML?.pipeline?.currentDatasetId) {
+        showToast('Your current dataset is saved. Reopen it from Recent datasets.', 'info');
+    }
+}
+
+// Each sample load saves a fresh copy; keep only the one just loaded.
+async function removeOlderSampleCopies() {
+    const currentId = window.browserML?.pipeline?.currentDatasetId;
+    const storage = window.browserML?.pipeline?.storage;
+    if (!storage?.deleteDataset) return;
+    const stale = (await listSavedDatasets())
+        .filter(dataset => dataset.fileName === SAMPLE_DATASET_FILE && dataset.id !== currentId);
+    for (const dataset of stale) {
+        try { await storage.deleteDataset(dataset.id); } catch (_) { /* best effort */ }
+    }
+}
+
+function initRecentDatasets() {
+    document.getElementById('new-dataset-btn')?.addEventListener('click', startNewDataset);
+    Promise.resolve(window.browserMLReady).then(renderRecentDatasets).catch(() => {});
+    document.addEventListener('vectoria:dataset-changed', () => { renderRecentDatasets(); });
 }
 
 function spawnLogoBurst(logo, intensity) {
@@ -8923,6 +9068,7 @@ function scheduleLogoEasterEgg() {
 // Initialize when DOM is ready
 document.addEventListener('DOMContentLoaded', () => {
     initializeExportImportHandlers();
+    initRecentDatasets();
     updateModelSetupModalModelNames();
 });
 scheduleLogoEasterEgg();

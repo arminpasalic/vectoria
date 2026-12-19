@@ -85,9 +85,9 @@ if ($Uninstall) {
 
 Write-Host "Installing Vectoria MCP server to $InstallDir" -ForegroundColor Cyan
 $Node = Get-Command node.exe -ErrorAction SilentlyContinue
-if (-not $Node) { throw "Node.js v18+ was not found. Install it from https://nodejs.org and run this command again." }
+if (-not $Node) { throw "Node.js v20+ was not found. Install it from https://nodejs.org and run this command again." }
 $NodeMajor = [int](& $Node.Source -p "process.versions.node.split('.')[0]")
-if ($NodeMajor -lt 18) { throw "Node.js v18+ is required. Installed: $(& $Node.Source -v)" }
+if ($NodeMajor -lt 20) { throw "Node.js v20+ is required. Installed: $(& $Node.Source -v)" }
 Write-Host "Node.js $(& $Node.Source -v) ($($Node.Source))" -ForegroundColor Green
 
 New-Item -ItemType Directory -Force (Join-Path $InstallDir "tools") | Out-Null

@@ -11,7 +11,7 @@ export function registerSessionTools(server, bridge) {
     },
     async (params) => {
       const result = await bridge.call('POST /bridge/sessions/save', params, 30000);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 
@@ -21,7 +21,7 @@ export function registerSessionTools(server, bridge) {
     {},
     async () => {
       const result = await bridge.call('GET /bridge/sessions/list', {}, 10000);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 
@@ -34,7 +34,7 @@ export function registerSessionTools(server, bridge) {
     },
     async (params) => {
       const result = await bridge.call('POST /bridge/sessions/load', params, 30000);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 }

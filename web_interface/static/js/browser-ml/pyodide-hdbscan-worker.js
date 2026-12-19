@@ -92,11 +92,17 @@ def _adaptive_df_params(num_clusters):
     return min_df, max_df
 
 
-def _build_ctfidf(aggregated_docs, n_samples, min_df=1, max_df=1.0):
-    """Build CountVectorizer + c-TF-IDF. Returns (ctfidf_matrix, feature_names) or None."""
+def _build_ctfidf(source_docs, aggregated_docs, n_samples, min_df=1, max_df=1.0, stop_words=None):
+    """Build CountVectorizer + c-TF-IDF. Returns (ctfidf_matrix, feature_names) or None.
+
+    min_df/max_df count individual documents. Fitting them on the per-cluster
+    aggregates would make min_df=2 mean "in at least two clusters", which drops
+    exactly the words that set a cluster apart.
+    """
     try:
-        vectorizer = CountVectorizer(min_df=min_df, max_df=max_df)
-        counts = vectorizer.fit_transform(aggregated_docs)
+        vocabulary = CountVectorizer(min_df=min_df, max_df=max_df, stop_words=stop_words).fit(source_docs).vocabulary_
+        vectorizer = CountVectorizer(vocabulary=vocabulary)
+        counts = vectorizer.transform(aggregated_docs)
     except ValueError:
         return None
     if counts.shape[1] == 0:
@@ -158,13 +164,14 @@ def compute_cluster_keywords(documents, labels, top_n_metadata=10, top_n_viz=3):
     # Adaptive thresholds based on dataset size
     min_df, max_df = _adaptive_df_params(num_clusters)
 
-    # Primary build with adaptive thresholds
-    primary = _build_ctfidf(aggregated_docs, n_samples, min_df=min_df, max_df=max_df)
+    source_docs = [text for c in cluster_ids for text in clustered_docs[c]]
 
-    # Safe fallback with no filtering (identical to previous behaviour)
-    fallback = None
-    if min_df > 1 or max_df < 1.0:
-        fallback = _build_ctfidf(aggregated_docs, n_samples, min_df=1, max_df=1.0)
+    # Primary build with adaptive thresholds and English stop words
+    primary = _build_ctfidf(source_docs, aggregated_docs, n_samples,
+                            min_df=min_df, max_df=max_df, stop_words='english')
+
+    # Safe fallback with no filtering, for tiny or stop-word-only clusters
+    fallback = _build_ctfidf(source_docs, aggregated_docs, n_samples, min_df=1, max_df=1.0)
 
     metadata_keywords = {}
     keyword_scores = {}

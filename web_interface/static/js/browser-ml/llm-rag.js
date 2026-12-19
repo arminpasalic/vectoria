@@ -3,12 +3,12 @@
  * Runs the configured language model locally in the browser via WebGPU.
  */
 
-import { CreateWebWorkerMLCEngine, hasModelInCache, prebuiltAppConfig } from "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.86/+esm";
+import { CreateWebWorkerMLCEngine, hasModelInCache, prebuiltAppConfig } from "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm";
 import { getModelConstraints } from "../model-constraints.js";
 // Defaults are owned by config-manager.js. Never re-declare them here: this
 // file previously kept its own copies, which silently drifted out of sync.
 import { DEFAULT_CONFIG } from "../config-manager.js";
-import { sanitizeCitationBounds } from "./chat-context.js";
+import { INTERNAL_METADATA_KEYS, buildEvidenceContext, fillPromptTemplate, sanitizeCitationBounds } from "./chat-context.js";
 import { rerankAndDiversify } from "./retrieval-ranking.js";
 
 /**
@@ -18,15 +18,67 @@ import { rerankAndDiversify } from "./retrieval-ranking.js";
  */
 const SHARD_DOWNLOAD_FAILURE = /failed to store .*(network response was not ok|failed to fetch|networkerror)/i;
 const MAX_SHARD_RETRIES = 3;
+// Reasoning requests get at least this many tokens on top of the answer budget
+const REASONING_TOKEN_FLOOR = 768;
+
+function reasoningTruncatedError() {
+    const error = new Error('The model used its whole token budget on reasoning and never answered.');
+    error.code = 'reasoning_truncated';
+    return error;
+}
 const WEBLLM_APP_CONFIG = { ...prebuiltAppConfig, cacheBackend: 'indexeddb' };
 
 export async function isWebLLMModelCached(modelId) {
-    if (!modelId) return false;
+    return (await webLLMModelCacheState(modelId)) === true;
+}
+
+/** true or false when the cache could be read, null when it couldn't. */
+export async function webLLMModelCacheState(modelId) {
+    if (!modelId) return null;
     try {
         return await hasModelInCache(modelId, WEBLLM_APP_CONFIG);
     } catch (error) {
         console.warn('Unable to inspect the WebLLM model cache:', error);
-        return false;
+        return null;
+    }
+}
+
+/**
+ * Delete compiled model libraries left behind by older WebLLM builds. Each
+ * upgrade moves model_lib to a new URL, and the old WASM is never read again.
+ * Weights are untouched. Best effort: any failure just leaves the files.
+ */
+export async function pruneStaleWebLLMLibraries(appConfig = WEBLLM_APP_CONFIG) {
+    if (typeof indexedDB === 'undefined' || typeof indexedDB.databases !== 'function') return 0;
+    // Opening a database that doesn't exist would create an empty one that
+    // WebLLM's own versioned open can't upgrade, so only touch an existing one.
+    const exists = (await indexedDB.databases()).some(db => db.name === 'webllm/wasm');
+    if (!exists) return 0;
+    const current = new Set(appConfig.model_list.map(record => record.model_lib));
+    const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('webllm/wasm');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+    try {
+        if (!db.objectStoreNames.contains('urls')) return 0;
+        const keys = await new Promise((resolve, reject) => {
+            const request = db.transaction('urls', 'readonly').objectStore('urls').getAllKeys();
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+        const stale = keys.filter(key => typeof key === 'string'
+            && key.includes('/web-llm-models/') && !current.has(key));
+        if (!stale.length) return 0;
+        await new Promise((resolve, reject) => {
+            const transaction = db.transaction('urls', 'readwrite');
+            for (const key of stale) transaction.objectStore('urls').delete(key);
+            transaction.oncomplete = resolve;
+            transaction.onerror = () => reject(transaction.error);
+        });
+        return stale.length;
+    } finally {
+        db.close();
     }
 }
 
@@ -166,12 +218,38 @@ export class BrowserRAG {
         return this.modelConstraints;
     }
 
-    /** Append Qwen3's documented mode switch to the final user turn. */
-    _applyReasoningSwitch(messages) {
-        if (this.modelConstraints?.responseMode !== 'switchable') return messages;
-        const configuredMode = window.ConfigManager?.getConfig()?.llm?.reasoning_mode
+    /**
+     * The mode a switchable model runs in. Helper calls (HyDE, suggestions,
+     * cluster labels) never need reasoning, so they always run direct.
+     */
+    _effectiveReasoningMode({ helper = false } = {}) {
+        if (helper) return 'direct';
+        return window.ConfigManager?.getConfig()?.llm?.reasoning_mode
             || this.reasoningMode
             || 'direct';
+    }
+
+    /** True when this request lets the model reason before it answers. */
+    requestReasons(options = {}) {
+        const model = this.modelConstraints;
+        if (!model?.hasThinkMode) return false;
+        if (model.responseMode !== 'switchable') return true;
+        return this._effectiveReasoningMode(options) === 'reasoning';
+    }
+
+    /** Output budget with room for reasoning; direct requests keep theirs. */
+    reasoningTokenBudget(maxTokens, options = {}) {
+        if (!this.requestReasons(options)) return maxTokens;
+        return Math.min(
+            this.modelConstraints.maxTokens[1],
+            Math.max(maxTokens * 3, maxTokens + REASONING_TOKEN_FLOOR)
+        );
+    }
+
+    /** Append Qwen3's documented mode switch to the final user turn. */
+    _applyReasoningSwitch(messages, options = {}) {
+        if (this.modelConstraints?.responseMode !== 'switchable') return messages;
+        const configuredMode = this._effectiveReasoningMode(options);
         const control = configuredMode === 'reasoning'
             ? this.modelConstraints?.thinkSwitch
             : this.modelConstraints?.noThinkSwitch;
@@ -188,8 +266,21 @@ export class BrowserRAG {
     }
 
     /** Single choke point for everything handed to WebLLM's chat completions. */
-    _chatMessages(messages) {
-        return this._applyReasoningSwitch(normalizeWebLLMMessages(messages));
+    _chatMessages(messages, options = {}) {
+        return this._applyReasoningSwitch(normalizeWebLLMMessages(messages), options);
+    }
+
+    /**
+     * Request fields for models switched by WebLLM's enable_thinking flag.
+     * Direct mode starts the reply with an empty think block; reasoning mode
+     * leaves the reply header alone, as the model's own template does.
+     */
+    _reasoningRequestOptions(options = {}) {
+        const model = this.modelConstraints;
+        if (model?.responseMode !== 'switchable' || model.thinkControl !== 'enable_thinking') return {};
+        return this._effectiveReasoningMode(options) === 'reasoning'
+            ? {}
+            : { extra_body: { enable_thinking: false } };
     }
 
     /** Role-only prompt diagnostics. Never include user or document content. */
@@ -673,6 +764,7 @@ export class BrowserRAG {
             }
 
             this.isInitialized = true;
+            pruneStaleWebLLMLibraries().catch(error => console.debug('Old WebLLM libraries kept:', error?.message || error));
             this.isSuspended = false;
             console.log = originalConsoleLog;
             console.info = originalConsoleInfo;
@@ -773,11 +865,8 @@ export class BrowserRAG {
             const hydeTemperature = options.temperature ?? freshConfig.hyde_temperature ?? this.hydeTemperature;
             let maxTokens = options.maxTokens ?? freshConfig.hyde_max_tokens ?? this.hydeMaxTokens;
 
-            // Think-mode models need extra token budget for reasoning + answer
-            if (this.modelConstraints?.hasThinkMode) {
-                const boosted = maxTokens * 3;
-                maxTokens = Math.min(boosted, this.modelConstraints.maxTokens[1]);
-            }
+            // Reasoning-only models still think here and need room for it
+            maxTokens = this.reasoningTokenBudget(maxTokens, { helper: true });
 
             const userPrompt = `${hydePrompt}
 
@@ -786,7 +875,8 @@ ${question}`;
             try {
                 this._emitOperationState(operation, 'generating');
                 const completion = await this.engine.chat.completions.create({
-                    messages: this._chatMessages([{ role: 'user', content: userPrompt }]),
+                    ...this._reasoningRequestOptions({ helper: true }),
+                    messages: this._chatMessages([{ role: 'user', content: userPrompt }], { helper: true }),
                     temperature: hydeTemperature,
                     max_tokens: maxTokens,
                     top_p: 0.9,
@@ -861,7 +951,6 @@ ${question}`;
             : null;
 
         let results;
-        let isChunkBased = false;
         let retrievalMetrics;
 
         if (this.chunkVectorSearch && this.chunkVectorSearch.isBuilt) {
@@ -904,7 +993,6 @@ ${question}`;
                 }).map(result => ({ ...result, text: result.text || result.metadata?.text || '' }));
             } else {
                 results = parentGroups;
-                isChunkBased = true;
             }
 
             retrievalMetrics = {
@@ -919,18 +1007,35 @@ ${question}`;
                 requested_k: chunkRetrievalK
             };
         } else {
+            // Datasets saved without chunk embeddings search whole documents.
+            // They get the same hybrid search; the keyword index is the
+            // document-level one (see setBM25Search in the pipeline's loader).
             const parentCandidateCount = Math.max(numResults, Math.min(retrievalK || numResults * 4, numResults * 4));
-            results = this.vectorSearch.search(questionEmbedding, parentCandidateCount, {
-                minScore: similarityThreshold,
-                includeMetadata: true,
-                filter: docFilter
-            }).map(result => ({ ...result, text: result.text || result.metadata?.text || '' }));
+            const vectorResults = vectorWeight > 0
+                ? this.vectorSearch.search(questionEmbedding, parentCandidateCount, {
+                    minScore: similarityThreshold,
+                    includeMetadata: true,
+                    filter: docFilter
+                })
+                : [];
+            const bm25Results = vectorWeight < 1 && this.bm25Search?.isBuilt
+                ? this.bm25Search.search(rankingQuery, parentCandidateCount, { filter: docFilter })
+                : [];
+            const fusionMethod = vectorWeight >= 1 || !bm25Results.length
+                ? 'vector-only'
+                : vectorWeight <= 0 ? 'bm25-only' : 'RRF';
+            const fused = fusionMethod === 'vector-only'
+                ? vectorResults
+                : fusionMethod === 'bm25-only'
+                    ? bm25Results
+                    : this._fuseResults(vectorResults, bm25Results, { k: 60, vectorWeight, topK: parentCandidateCount });
+            results = fused.map(result => ({ ...result, text: result.text || result.metadata?.text || '' }));
             retrievalMetrics = {
-                vector_count: results.length,
-                bm25_count: 0,
+                vector_count: vectorResults.length,
+                bm25_count: bm25Results.length,
                 fused_count: results.length,
                 parent_count: results.length,
-                fusion_method: 'vector-only',
+                fusion_method: fusionMethod,
                 scope_size: allowedDocIdSet?.size ?? null,
                 requested_k: retrievalK
             };
@@ -966,9 +1071,22 @@ ${question}`;
             ? 'neural_rrf_coverage_mmr_v1'
             : 'coverage_mmr_v1';
 
-        const contextResult = isChunkBased
-            ? this._buildChunkedContext(results, includeMetadata, metadataFields)
-            : this._buildContext(results, includeMetadata, metadataFields);
+        // The same evidence builder as Ask: the most relevant passages of a long
+        // document survive the budget, and overlapping chunks aren't repeated.
+        // The default budget fits the local model; callers sending the context
+        // to an external model pass a larger one.
+        const contextTokenBudget = options.contextTokenBudget ?? this._calculateContextBudget();
+        const evidence = buildEvidenceContext(results, contextTokenBudget, {
+            includeMetadata,
+            metadataFields,
+            maxSources: Math.max(numResults, results.length)
+        });
+        const contextResult = {
+            context: evidence.context,
+            contextLimited: evidence.truncatedPassages > 0 || evidence.includedSources.length < results.length,
+            tokensUsed: evidence.tokens,
+            maxTokens: contextTokenBudget
+        };
         return {
             question,
             sources: results,
@@ -1022,12 +1140,11 @@ ${question}`;
             this.modelConstraints.maxTokens[0],
             Math.min(this.modelConstraints.maxTokens[1], options.maxTokens ?? this.maxTokens)
         );
-        if (this.modelConstraints?.hasThinkMode) {
-            maxTokens = Math.min(maxTokens * 3, this.modelConstraints.maxTokens[1]);
-        }
+        maxTokens = this.reasoningTokenBudget(maxTokens);
 
         const generationStarted = Date.now();
         const completion = await this.engine.chat.completions.create({
+            ...this._reasoningRequestOptions(),
             messages: this._chatMessages([
                 { role: 'system', content: this.systemPrompt },
                 { role: 'user', content: retrieval.contextPrompt }
@@ -1053,6 +1170,7 @@ ${question}`;
             if (visible && typeof options.onChunk === 'function') options.onChunk(visible, answer);
         }
         answer += thinkFilter.flush();
+        if (thinkFilter.truncated && !wasStopped) throw reasoningTruncatedError();
         answer = this._stripThinkingTokens(answer);
 
         const metadata = {
@@ -1172,16 +1290,18 @@ ${question}`;
                 return '';
             },
 
+            /** True when the output ended inside an unfinished think block. */
+            truncated: false,
+
             /**
-             * Finalize — if the model ended mid-think (token limit), return nothing.
-             * The reasoning was internal, there's no answer to show.
+             * Finalize. If the model ended mid-think (token limit), return
+             * nothing: the reasoning is internal and never shown as an answer.
              */
             flush() {
                 if (insideThink && !thinkDone) {
-                    // Model used all tokens on thinking — return the reasoning as the answer
-                    const out = buffer;
+                    this.truncated = true;
                     buffer = '';
-                    return out;
+                    return '';
                 }
                 // Return any remaining buffer
                 const out = buffer;
@@ -1295,69 +1415,10 @@ ${question}`;
     }
 
     /**
-     * Build context string from retrieved documents
-     * @param {Array} results - Retrieved documents
-     * @param {boolean} includeMetadata - Whether to include metadata
-     * @param {Array} metadataFields - Optional array of specific metadata fields to include
-     */
-    _buildContext(results, includeMetadata, metadataFields = undefined) {
-        const maxContextTokens = this._calculateContextBudget();
-        let contextParts = [];
-        let estimatedTokens = 0;
-        let contextLimited = false;
-
-        for (let i = 0; i < results.length; i++) {
-            const result = results[i];
-            const text = result.text || result.metadata?.text || '';
-
-            let contextItem = `[Doc ${i + 1}] ${text}`;
-
-            if (includeMetadata && result.metadata) {
-                // Filter metadata fields if specific fields are requested
-                let metadataEntries = Object.entries(result.metadata)
-                    .filter(([key]) => key !== 'text');
-
-                if (metadataFields && Array.isArray(metadataFields) && metadataFields.length > 0) {
-                    // Only include requested metadata fields
-                    metadataEntries = metadataEntries.filter(([key]) => metadataFields.includes(key));
-                }
-
-                const metadataStr = metadataEntries
-                    .map(([key, value]) => `${key}: ${value}`)
-                    .join(', ');
-
-                if (metadataStr) {
-                    contextItem += `\n   (${metadataStr})`;
-                }
-            }
-
-            const itemTokens = this._estimateTokens(contextItem);
-            if (estimatedTokens + itemTokens < maxContextTokens) {
-                contextParts.push(contextItem);
-                estimatedTokens += itemTokens;
-            } else {
-                console.warn(`⚠️ Context budget reached at ${estimatedTokens} tokens (max: ${maxContextTokens})`);
-                contextLimited = true;
-                break;
-            }
-        }
-
-        return {
-            context: contextParts.join('\n\n'),
-            contextLimited,
-            tokensUsed: estimatedTokens,
-            maxTokens: maxContextTokens
-        };
-    }
-
-    /**
      * Build RAG prompt using saved template
      */
     _buildRAGPrompt(question, context) {
-        // Use saved user template, replacing placeholders
-        return this.userTemplate
-            .replace('{context}', context)
-            .replace('{question}', question);
+        return fillPromptTemplate(this.userTemplate, { context, question });
     }
 
     /**
@@ -1479,103 +1540,6 @@ ${question}`;
         return budget;
     }
 
-    /**
-     * Build context from chunked results with token budget management
-     * Handles dynamic chunking at retrieval time if index-time chunking was disabled
-     * @param {Array} parentGroups - Grouped chunk results
-     * @param {boolean} includeMetadata - Whether to include metadata
-     * @param {Array} metadataFields - Optional specific metadata fields
-     * @returns {Object} { context: string, contextLimited: boolean, tokensUsed: number, maxTokens: number }
-     */
-    _buildChunkedContext(parentGroups, includeMetadata, metadataFields) {
-        const maxContextTokens = this._calculateContextBudget();
-        const contextParts = [];
-        let estimatedTokens = 0;
-        let contextLimited = false;
-
-        // Dynamic chunking threshold: if a single chunk exceeds 30% of context budget
-        const dynamicChunkThreshold = maxContextTokens * 0.3;
-        const dynamicChunkTargetTokens = Math.floor(maxContextTokens * 0.15);
-
-        for (let i = 0; i < parentGroups.length; i++) {
-            const group = parentGroups[i];
-            let parentContext = `\n[Doc ${i + 1}]`;
-
-            // Add document-level metadata once (from first chunk)
-            if (includeMetadata && group.chunks[0].metadata) {
-                let metadataEntries = Object.entries(group.chunks[0].metadata)
-                    .filter(([key]) => !key.startsWith('chunk_') && key !== 'parent_id' && key !== 'text');
-
-                if (metadataFields && Array.isArray(metadataFields) && metadataFields.length > 0) {
-                    metadataEntries = metadataEntries.filter(([key]) => metadataFields.includes(key));
-                }
-
-                const metadataStr = metadataEntries
-                    .map(([key, value]) => `${key}: ${value}`)
-                    .join(', ');
-
-                if (metadataStr) {
-                    parentContext += `\n   Metadata: ${metadataStr}`;
-                }
-            }
-
-            parentContext += '\n   Relevant passages:';
-
-            // Add relevant chunks, with dynamic chunking for oversized single-chunk documents
-            for (const chunk of group.chunks) {
-                const chunkTextRaw = chunk.text || chunk.metadata?.text || '';
-                const chunkTokensRaw = this._estimateTokens(chunkTextRaw);
-
-                // Check if this is an oversized chunk (likely from disabled chunking)
-                if (chunkTokensRaw > dynamicChunkThreshold && group.chunks.length === 1) {
-                    const dynamicChunks = this._dynamicChunk(chunkTextRaw, dynamicChunkTargetTokens);
-
-                    // Add first few dynamic chunks that fit
-                    for (let j = 0; j < Math.min(dynamicChunks.length, 3); j++) {
-                        const dynChunkText = `\n   » ${dynamicChunks[j]}`;
-                        const dynChunkTokens = this._estimateTokens(dynChunkText);
-
-                        if (estimatedTokens + dynChunkTokens < maxContextTokens) {
-                            parentContext += dynChunkText;
-                            estimatedTokens += dynChunkTokens;
-                        } else {
-                            console.warn(`⚠️ Context budget reached during dynamic chunking at ${estimatedTokens} tokens`);
-                            contextLimited = true;
-                            break;
-                        }
-                    }
-                } else {
-                    // Normal chunk processing
-                    const chunkText = `\n   » ${chunkTextRaw}`;
-                    const chunkTokens = this._estimateTokens(chunkText);
-
-                    if (estimatedTokens + chunkTokens < maxContextTokens) {
-                        parentContext += chunkText;
-                        estimatedTokens += chunkTokens;
-                    } else {
-                        console.warn(`⚠️ Context budget reached at ${estimatedTokens} tokens (max: ${maxContextTokens})`);
-                        contextLimited = true;
-                        break;
-                    }
-                }
-            }
-
-            contextParts.push(parentContext);
-
-            if (estimatedTokens >= maxContextTokens) {
-                contextLimited = true;
-                break;
-            }
-        }
-
-        return {
-            context: contextParts.join('\n\n'),
-            contextLimited,
-            tokensUsed: estimatedTokens,
-            maxTokens: maxContextTokens
-        };
-    }
-
     _normalizeDocScope(allowedDocIds) {
         if (allowedDocIds === null || allowedDocIds === undefined) {
             return null;
@@ -1658,28 +1622,6 @@ ${question}`;
     }
 
     /**
-     * Dynamically chunk text at RAG retrieval time
-     * Used when chunking is disabled at index time but documents are too long
-     * @param {string} text - Text to chunk
-     * @param {number} targetTokens - Target tokens per chunk
-     * @returns {Array<string>} Array of text chunks
-     */
-    _dynamicChunk(text, targetTokens) {
-        const targetChars = targetTokens * 3.5; // ~3.5 chars per token
-        const overlap = Math.floor(targetChars * 0.15); // 15% overlap
-        const chunks = [];
-
-        for (let i = 0; i < text.length; i += (targetChars - overlap)) {
-            const chunk = text.slice(i, i + targetChars).trim();
-            if (chunk.length > 0) {
-                chunks.push(chunk);
-            }
-        }
-
-        return chunks;
-    }
-
-    /**
      * Generate text from a raw prompt without retrieval. Used for cluster
      * summarization and other prompt-only tasks.
      */
@@ -1693,10 +1635,10 @@ ${question}`;
                 systemPrompt = null
             } = options;
 
-            const maxTokens = Math.max(
+            const maxTokens = this.reasoningTokenBudget(Math.max(
                 this.modelConstraints.maxTokens[0],
                 Math.min(this.modelConstraints.maxTokens[1], rawMax)
-            );
+            ), { helper: true });
 
             const messages = [];
             if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
@@ -1704,7 +1646,8 @@ ${question}`;
             this._emitOperationState(operation, 'generating');
 
             const completion = await this.engine.chat.completions.create({
-                messages: this._chatMessages(messages),
+                ...this._reasoningRequestOptions({ helper: true }),
+                messages: this._chatMessages(messages, { helper: true }),
                 temperature,
                 max_tokens: maxTokens,
                 top_p: topP,
@@ -1756,6 +1699,7 @@ ${question}`;
             const repeatPenalty = options.repeatPenalty ?? freshConfig.repeat_penalty ?? this.repeatPenalty;
             this._emitOperationState(operation, 'generating');
             const completion = await this.engine.chat.completions.create({
+                ...this._reasoningRequestOptions(),
                 messages: orderedMessages,
                 temperature,
                 max_tokens: maxTokens,
@@ -1785,6 +1729,7 @@ ${question}`;
                 if (visible) options.onChunk?.(visible, answer);
             }
             answer += thinkFilter.flush();
+            if (thinkFilter.truncated && !wasStopped) throw reasoningTruncatedError();
             answer = this._stripThinkingTokens(answer).trim();
             if (!wasStopped && !answer) {
                 const error = new Error('WebLLM returned an empty completion.');

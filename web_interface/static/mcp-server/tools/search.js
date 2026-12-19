@@ -62,7 +62,7 @@ export function registerSearchTools(server, bridge) {
     },
     async (params) => {
       const result = await bridge.call('GET /bridge/document', { index: params.index }, 10000);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 
@@ -74,7 +74,7 @@ export function registerSearchTools(server, bridge) {
     },
     async (params) => {
       const result = await bridge.call('GET /bridge/documents_by_cluster', { cluster_id: params.cluster_id }, 15000);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 }

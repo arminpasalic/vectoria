@@ -87,6 +87,10 @@ export function fuseRerankerRanks(results, scores, {
         return {
             result: {
                 ...result,
+                // Later stages rank by score, so it must carry the fused
+                // order; otherwise the stage-one scores undo the reranking
+                score: fusedScore,
+                pre_rerank_score: result.score,
                 pre_rerank_rank: sourceIndex + 1,
                 reranker_rank: rerankerRank + 1,
                 reranker_score: stableNumber(scores[sourceIndex]),
@@ -99,9 +103,16 @@ export function fuseRerankerRanks(results, scores, {
         };
     }).sort((left, right) => right.fusedScore - left.fusedScore || left.sourceIndex - right.sourceIndex);
 
+    // Unscored candidates keep their place after the head, on the same score
+    // scale (a cosine of 0.8 would otherwise outrank every fused score)
+    const tail = source.slice(headCount).map((result, offset) => ({
+        ...result,
+        score: (stageOneWeight + neuralWeight) / (rrfK + headCount + offset + 1),
+        pre_rerank_score: result.score
+    }));
     return [
         ...rerankedHead.map(entry => entry.result),
-        ...source.slice(headCount)
+        ...tail
     ];
 }
 

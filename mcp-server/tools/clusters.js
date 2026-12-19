@@ -11,7 +11,7 @@ export function registerClusterTools(server, bridge) {
     },
     async (params) => {
       const result = await bridge.call('POST /bridge/clusters/label', params, 10000);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 }
