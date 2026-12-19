@@ -10,9 +10,75 @@ const rawSource = await readFile(new URL('../web_interface/static/js/browser-ml/
 const executableSource = rawSource
     .replace(/^import .*?;\n/gm, '')
     .replace('export async function isWebLLMModelCached', 'async function isWebLLMModelCached')
+    .replace('export async function pruneStaleWebLLMLibraries', 'async function pruneStaleWebLLMLibraries')
     .replace(/import\.meta\.url/g, '"https://vectoria.invalid/llm-rag.js"')
     .replace('export class BrowserRAG', 'class BrowserRAG')
-    .concat('\nglobalThis.BrowserRAG = BrowserRAG;');
+    .concat('\nglobalThis.BrowserRAG = BrowserRAG;\nglobalThis.pruneStaleWebLLMLibraries = pruneStaleWebLLMLibraries;');
+
+function loadRAGModule(extra = {}) {
+    const context = {
+        console, setTimeout, clearTimeout,
+        performance: { now: () => 0 },
+        localStorage: { getItem: () => null, setItem() {} },
+        getModelConstraints: () => ({ contextWindow: 2048, temp: [0, 2], maxTokens: [1, 2048] }),
+        rerankAndDiversify, DEFAULT_CONFIG,
+        prebuiltAppConfig: { model_list: [] },
+        hasModelInCache: async () => false,
+        CreateWebWorkerMLCEngine: async () => { throw new Error('unused'); },
+        CustomEvent: class CustomEvent {},
+        document: { dispatchEvent() {} },
+        ...extra
+    };
+    context.window = context;
+    vm.createContext(context);
+    vm.runInContext(executableSource, context);
+    return context;
+}
+
+function fakeWasmCache(keys, { exists = true } = {}) {
+    const state = { keys: [...keys], opened: 0 };
+    const request = result => {
+        const req = {};
+        queueMicrotask(() => { req.result = result; req.onsuccess?.(); });
+        return req;
+    };
+    const db = {
+        objectStoreNames: { contains: name => name === 'urls' },
+        close() {},
+        transaction(_store, mode) {
+            const tx = {
+                objectStore: () => ({
+                    getAllKeys: () => request([...state.keys]),
+                    delete: key => { state.keys = state.keys.filter(k => k !== key); }
+                })
+            };
+            if (mode === 'readwrite') queueMicrotask(() => tx.oncomplete?.());
+            return tx;
+        }
+    };
+    state.indexedDB = {
+        databases: async () => (exists ? [{ name: 'webllm/wasm' }] : []),
+        open: () => { state.opened++; return request(db); }
+    };
+    return state;
+}
+
+test('old WebLLM libraries are pruned, current ones and weights are kept', async () => {
+    const lib = version => `https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/${version}/base/gemma-4-E2B-it-q4f16_1_cs512-webgpu.wasm`;
+    const custom = 'https://example.invalid/my-own-model.wasm';
+    const cache = fakeWasmCache([lib('v0_2_86'), lib('v0_2_87'), custom]);
+    const { pruneStaleWebLLMLibraries } = loadRAGModule({ indexedDB: cache.indexedDB });
+    const removed = await pruneStaleWebLLMLibraries({ model_list: [{ model_lib: lib('v0_2_87') }] });
+    assert.equal(removed, 1);
+    assert.deepEqual(cache.keys, [lib('v0_2_87'), custom]);
+
+    // A missing database is never created by opening it
+    const empty = fakeWasmCache([], { exists: false });
+    const second = loadRAGModule({ indexedDB: empty.indexedDB });
+    assert.equal(await second.pruneStaleWebLLMLibraries({ model_list: [] }), 0);
+    assert.equal(empty.opened, 0);
+    assert.match(rawSource, /this\.isInitialized = true;\n\s*pruneStaleWebLLMLibraries\(\)\.catch/);
+});
 
 function loadBrowserRAG() {
     const context = {
@@ -243,7 +309,7 @@ test('MiniCPM5 switches through enable_thinking on every completion call', async
     rag.modelConstraints = { ...rag.modelConstraints, responseMode: 'direct', thinkControl: 'enable_thinking' };
     assert.deepEqual(JSON.parse(JSON.stringify(rag._reasoningRequestOptions())), {});
 
-    const creates = rawSource.match(/this\.engine\.chat\.completions\.create\(\{\n\s*\.\.\.this\._reasoningRequestOptions\(\),/g) || [];
+    const creates = rawSource.match(/this\.engine\.chat\.completions\.create\(\{\n\s*\.\.\.this\._reasoningRequestOptions\((\{ helper: true \})?\),/g) || [];
     assert.equal(creates.length, (rawSource.match(/chat\.completions\.create\(/g) || []).length,
         'every completion call must carry the reasoning request options');
 });
@@ -269,6 +335,89 @@ test('direct mode hides the empty think block WebLLM puts in front of the answer
     const result = await rag.generateFromMessages([{ role: 'user', content: 'Question' }]);
     assert.equal(request.extra_body.enable_thinking, false);
     assert.equal(result.answer, 'Grounded answer [Doc 1].');
+});
+
+function streamingEngine(chunks, requests) {
+    return {
+        async resetChat() {},
+        chat: { completions: { async create(body) {
+            requests.push(body);
+            return (async function* () {
+                for (const content of chunks) yield { choices: [{ delta: { content }, finish_reason: null }] };
+                yield { choices: [{ delta: {}, finish_reason: 'length' }] };
+            })();
+        } } }
+    };
+}
+
+test('helper calls run direct even when the user picked reasoning', async () => {
+    const rag = createRAG();
+    rag.ensureEngineReady = async () => {};
+    rag.isInitialized = true;
+    rag.reasoningMode = 'reasoning';
+
+    const requests = [];
+    rag.modelConstraints = { ...rag.modelConstraints, responseMode: 'switchable', hasThinkMode: true, thinkControl: 'enable_thinking' };
+    rag.engine = streamingEngine(['<think>\n\n</think>\n\n', 'What changed?'], requests);
+    assert.equal(await rag.generateRaw('Suggest questions', { maxTokens: 80 }), 'What changed?');
+    assert.equal(requests[0].extra_body.enable_thinking, false);
+    assert.equal(requests[0].max_tokens, 80, 'a direct helper keeps its own budget');
+    await rag.generateHyDE('Why Mastodon?', { prompt: 'Write a passage', maxTokens: 256 });
+    assert.equal(requests[1].extra_body.enable_thinking, false);
+
+    // Qwen3's soft switch: helpers get /no_think, the user's chat still gets /think
+    rag.modelConstraints = { ...rag.modelConstraints, thinkControl: undefined, thinkSwitch: '/think', noThinkSwitch: '/no_think' };
+    assert.match(rag._chatMessages([{ role: 'user', content: 'Q' }], { helper: true })[0].content, /\/no_think$/);
+    assert.match(rag._chatMessages([{ role: 'user', content: 'Q' }])[0].content, /\/think$/);
+});
+
+test('only requests that reason get a larger token budget', () => {
+    const rag = createRAG();
+    rag.modelConstraints = { ...rag.modelConstraints, maxTokens: [1, 8192], responseMode: 'switchable', hasThinkMode: true, thinkControl: 'enable_thinking' };
+    rag.reasoningMode = 'direct';
+    assert.equal(rag.reasoningTokenBudget(768), 768);
+    rag.reasoningMode = 'reasoning';
+    assert.equal(rag.reasoningTokenBudget(768), 2304);
+    assert.equal(rag.reasoningTokenBudget(80), 848, 'small budgets get the reasoning floor');
+    assert.equal(rag.reasoningTokenBudget(768, { helper: true }), 768);
+
+    // Reasoning-only models think on helper calls too, so those get room
+    rag.modelConstraints = { ...rag.modelConstraints, responseMode: 'reasoning', thinkControl: undefined };
+    assert.equal(rag.reasoningTokenBudget(80, { helper: true }), 848);
+    rag.modelConstraints = { ...rag.modelConstraints, maxTokens: [1, 1000] };
+    assert.equal(rag.reasoningTokenBudget(768), 1000, 'never above the model limit');
+
+    rag.modelConstraints = { ...rag.modelConstraints, responseMode: 'direct', hasThinkMode: false };
+    assert.equal(rag.reasoningTokenBudget(768), 768);
+});
+
+test('reasoning cut off by the token limit is never shown as the answer', async () => {
+    const rag = createRAG();
+    rag.ensureEngineReady = async () => {};
+    rag.isInitialized = true;
+    rag.modelConstraints = { ...rag.modelConstraints, maxTokens: [1, 8192], responseMode: 'reasoning', hasThinkMode: true };
+    const unfinished = ['<think>\nWe need to look at Doc 1. ', 'It says users left Twitter'];
+
+    rag.engine = streamingEngine(unfinished, []);
+    await assert.rejects(rag.generateFromMessages([{ role: 'user', content: 'Q' }]),
+        error => error.code === 'reasoning_truncated');
+    const diagnostic = normalizeLocalAIError(Object.assign(new Error('x'), { code: 'reasoning_truncated' }));
+    assert.equal(diagnostic.code, 'reasoning_truncated');
+
+    // Helpers return nothing so their callers fall back
+    rag.engine = streamingEngine(unfinished, []);
+    assert.equal(await rag.generateRaw('Label this cluster', { maxTokens: 180 }), '');
+
+    // A finished think block still yields its answer
+    rag.engine = streamingEngine(['<think>\nShort.</think>\n', 'Answer [Doc 1].'], []);
+    assert.equal((await rag.generateFromMessages([{ role: 'user', content: 'Q' }])).answer, 'Answer [Doc 1].');
+});
+
+test('the chat planner reserves the reasoning budget and Ask explains a cut-off', async () => {
+    const index = await readFile(new URL('../web_interface/static/js/browser-ml/index.js', import.meta.url), 'utf8');
+    const chat = await readFile(new URL('../web_interface/static/js/chat-interface.js', import.meta.url), 'utf8');
+    assert.match(index, /maxOutputTokens: this\.rag\.reasoningTokenBudget\(maxOutputTokens\)/);
+    assert.match(chat, /reasoning_truncated: 'The model spent its whole answer budget reasoning/);
 });
 
 test('chat metadata changes evidence text without changing retrieval ranking', async () => {

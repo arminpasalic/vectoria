@@ -1270,10 +1270,10 @@ const downloadTracking = {
 };
 
 function formatBytes(bytes) {
-    if (bytes === 0) return '0 B';
+    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
     const k = 1024;
     const sizes = ['B', 'KiB', 'MiB', 'GiB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    const i = Math.min(sizes.length - 1, Math.max(0, Math.floor(Math.log(bytes) / Math.log(k))));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
 }
 
@@ -1476,6 +1476,16 @@ function showModelLoadingModal() {
 // Track maximum progress per model type to prevent backwards movement
 const modelProgressTracking = new Map();
 
+function showDownloadingHeader() {
+    const title = document.getElementById('model-loading-title');
+    if (!title || title.textContent === 'Downloading AI Models') return;
+    title.textContent = 'Downloading AI Models';
+    const subtitle = title.parentElement?.querySelector('.processing-modal-subtitle');
+    if (subtitle) subtitle.textContent = 'A model needs downloading before it can run.';
+    const subtext = document.getElementById('loading-subtext');
+    if (subtext) subtext.textContent = 'It is cached afterwards, so this only happens once per model.';
+}
+
 function updateModelLoadingProgress(modelType, progress) {
     const progressBar = document.getElementById(`${modelType}-progress-bar`);
     const progressText = document.getElementById(`${modelType}-progress-text`);
@@ -1556,9 +1566,14 @@ function updateModelLoadingProgress(modelType, progress) {
         const displayPercent = Math.floor(percent);
         progressBar.style.width = `${displayPercent}%`;
 
-        // Calculate speed and ETA
-        if (phase === 'download' && dlTrack.startTime && percent > 0 && percent < 100) {
-            const elapsedSeconds = (now - dlTrack.startTime) / 1000;
+        // The header guessed "cached" from an earlier setup; a real download
+        // (a new or evicted model) must not promise "a few seconds".
+        // Only WebLLM labels real network fetches; embeddings default to 'download'.
+        if (modelType === 'llm' && progress.phase === 'download' && percent > 0 && percent < 100) showDownloadingHeader();
+
+        // Calculate speed and ETA. The first tick has no elapsed time yet.
+        const elapsedSeconds = dlTrack.startTime ? (now - dlTrack.startTime) / 1000 : 0;
+        if (phase === 'download' && elapsedSeconds >= 1 && percent > 0 && percent < 100) {
             const bytesLoaded = (percent / 100) * dlTrack.totalBytes;
             const speed = bytesLoaded / elapsedSeconds; // bytes per second
             const remainingBytes = dlTrack.totalBytes - bytesLoaded;

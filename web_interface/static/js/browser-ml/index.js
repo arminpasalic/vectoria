@@ -1353,7 +1353,8 @@ export class BrowserMLPipeline {
             systemPrompt,
             userTemplate,
             contextWindow,
-            maxOutputTokens,
+            // Reasoning needs room in the window; the planner still caps it at 40%
+            maxOutputTokens: this.rag.reasoningTokenBudget(maxOutputTokens),
             includeMetadata,
             metadataFields,
             maxSources: numResults,

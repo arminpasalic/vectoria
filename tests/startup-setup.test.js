@@ -66,3 +66,10 @@ test('a GPU without shader-f16 is told why, at setup, on switching and in Ask', 
     assert.match(index, /id="model-change-f16-warning" hidden/);
     assert.match(vectoria, /constraints\.requiresShaderF16 && webgpu\?\.supported && webgpu\.shaderF16 === false/);
 });
+
+test('a real model download never promises "a few seconds" or shows NaN speed', () => {
+    assert.match(integration, /modelType === 'llm' && progress\.phase === 'download'[^\n]*showDownloadingHeader\(\)/);
+    assert.match(integration, /function showDownloadingHeader\(\)[\s\S]{0,200}'Downloading AI Models'/);
+    assert.match(integration, /phase === 'download' && elapsedSeconds >= 1/);
+    assert.match(integration, /function formatBytes\(bytes\) \{\n\s*if \(!Number\.isFinite\(bytes\) \|\| bytes <= 0\) return '0 B';/);
+});

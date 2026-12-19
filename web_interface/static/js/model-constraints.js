@@ -58,14 +58,6 @@ const MODEL_CONSTRAINTS = {
         catalogGroup: 'direct', responseMode: 'direct',
         weightBytes: 4517404672, downloadBytes: 4533796876, vramRequiredMB4K: 5001
     },
-    'LFM2.5-1.2B-Instruct-q4f16_1-MLC': {
-        // Liquid AI recommends it for RAG and extraction. In testing it found the
-        // cited fact but also summarized unrelated sources, hence 'direct'.
-        temp: [0, 2], maxTokens: [1, 8192], contextWindow: 32768,
-        description: 'LFM2.5 1.2B Instruct', recommendedTemp: 0.3, recommendedMaxTokens: 512,
-        catalogGroup: 'direct', responseMode: 'direct',
-        weightBytes: 658503168, downloadBytes: 669499169, vramRequiredMB4K: 1001.09
-    },
 
     // Qwen3 is post-trained for instruction following. Vectoria can select its
     // documented /think or /no_think soft switch without another download.
@@ -111,36 +103,42 @@ const MODEL_CONSTRAINTS = {
         weightBytes: 1415925760, downloadBytes: 1433637784, vramRequiredMB4K: 1586.33
     },
 
-    // Qwen3.5 documents only the enable_thinking template flag. WebLLM's
-    // enable_thinking: false has not been verified with Qwen3.5 in Vectoria,
-    // so these are honestly presented as reasoning models.
+    // Qwen3.5's own template thinks only when enable_thinking is true and
+    // otherwise starts the reply with an empty think block, which is exactly
+    // what WebLLM's enable_thinking: false sends. Reasoning mode leaves the
+    // reply header alone, as for MiniCPM5.
     'Qwen3.5-0.8B-q4f16_1-MLC': {
         temp: [0, 2], maxTokens: [1, 8192], contextWindow: 262144,
         description: 'Qwen3.5 0.8B', recommendedTemp: 0.3, recommendedMaxTokens: 512,
-        catalogGroup: 'reasoning', responseMode: 'reasoning', hasThinkMode: true,
+        catalogGroup: 'switchable', responseMode: 'switchable', hasThinkMode: true,
+        thinkControl: 'enable_thinking',
         weightBytes: 423937664, downloadBytes: 454367158, vramRequiredMB4K: 1629.49
     },
     'Qwen3.5-2B-q4f16_1-MLC': {
         temp: [0, 2], maxTokens: [1, 8192], contextWindow: 262144,
         description: 'Qwen3.5 2B', recommendedTemp: 0.3, recommendedMaxTokens: 768,
-        catalogGroup: 'reasoning', responseMode: 'reasoning', hasThinkMode: true,
+        catalogGroup: 'switchable', responseMode: 'switchable', hasThinkMode: true,
+        thinkControl: 'enable_thinking',
         weightBytes: 1059315328, downloadBytes: 1089766950, vramRequiredMB4K: 2245.44
     },
     'Qwen3.5-4B-q4f16_1-MLC': {
         temp: [0, 2], maxTokens: [1, 8192], contextWindow: 262144,
         description: 'Qwen3.5 4B', recommendedTemp: 0.3, recommendedMaxTokens: 768,
-        catalogGroup: 'reasoning', responseMode: 'reasoning', hasThinkMode: true,
+        catalogGroup: 'switchable', responseMode: 'switchable', hasThinkMode: true,
+        thinkControl: 'enable_thinking',
         weightBytes: 2367117312, downloadBytes: 2397929869, vramRequiredMB4K: 3867.82
     },
     'Qwen3.5-9B-q4f16_1-MLC': {
         temp: [0, 2], maxTokens: [1, 8192], contextWindow: 262144,
         description: 'Qwen3.5 9B', recommendedTemp: 0.3, recommendedMaxTokens: 768,
-        catalogGroup: 'reasoning', responseMode: 'reasoning', hasThinkMode: true,
+        catalogGroup: 'switchable', responseMode: 'switchable', hasThinkMode: true,
+        thinkControl: 'enable_thinking',
         weightBytes: 5038040064, downloadBytes: 5068886447, vramRequiredMB4K: 6433.01
     },
+
     // MLC's SmolLM3 template always declares "Reasoning Mode: /think", so
     // enable_thinking: false contradicts it and answers got worse in testing.
-    // Without the flag it reasons when it chooses to, like the models below.
+    // Without the flag it reasons when it chooses to.
     'SmolLM3-3B-q4f16_1-MLC': {
         temp: [0, 2], maxTokens: [1, 8192], contextWindow: 65536,
         description: 'SmolLM3 3B', recommendedTemp: 0.3, recommendedMaxTokens: 768,
@@ -214,7 +212,6 @@ const QUALITY_RAG_MODELS = new Set([
 const SHADER_F16_MODELS = new Set([
     'gemma-4-E2B-it-q4f16_1-MLC',
     'SmolLM2-1.7B-Instruct-q4f16_1-MLC',
-    'LFM2.5-1.2B-Instruct-q4f16_1-MLC',
     'SmolLM3-3B-q4f16_1-MLC',
     'MiniCPM5-2B-q4f16_1-MLC',
     'gemma-2-2b-it-q4f16_1-MLC',
@@ -224,8 +221,7 @@ const LIMITED_RAG_MODELS = new Set([
     'Qwen3-0.6B-q4f16_1-MLC', 'Qwen3-1.7B-q4f16_1-MLC',
     'Qwen3.5-0.8B-q4f16_1-MLC', 'Qwen3.5-2B-q4f16_1-MLC',
     'gemma3-1b-it-q4f16_1-MLC', 'gemma-2-2b-it-q4f16_1-MLC',
-    'OLMo-2-0425-1B-Instruct-q4f16_1-MLC', 'SmolLM2-1.7B-Instruct-q4f16_1-MLC',
-    'LFM2.5-1.2B-Instruct-q4f16_1-MLC'
+    'OLMo-2-0425-1B-Instruct-q4f16_1-MLC', 'SmolLM2-1.7B-Instruct-q4f16_1-MLC'
 ]);
 
 for (const [modelId, constraints] of Object.entries(MODEL_CONSTRAINTS)) {
@@ -304,7 +300,7 @@ function updateReasoningModeControl(modelId, configuredMode) {
         : model.responseMode === 'reasoning' ? 'reasoning' : 'direct';
     if (help) {
         help.textContent = switchable
-            ? 'This model can switch modes without downloading another model.'
+            ? 'Direct turns reasoning off. Reasoning lets the model think first; some models only do so when they judge it useful. No extra download.'
             : model.responseMode === 'reasoning'
                 ? 'This build uses reasoning in Vectoria; internal reasoning is hidden from the final answer.'
                 : 'This is a direct instruction model without a reasoning phase.';

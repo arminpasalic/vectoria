@@ -18,6 +18,14 @@ import { rerankAndDiversify } from "./retrieval-ranking.js";
  */
 const SHARD_DOWNLOAD_FAILURE = /failed to store .*(network response was not ok|failed to fetch|networkerror)/i;
 const MAX_SHARD_RETRIES = 3;
+// Reasoning requests get at least this many tokens on top of the answer budget
+const REASONING_TOKEN_FLOOR = 768;
+
+function reasoningTruncatedError() {
+    const error = new Error('The model used its whole token budget on reasoning and never answered.');
+    error.code = 'reasoning_truncated';
+    return error;
+}
 const WEBLLM_APP_CONFIG = { ...prebuiltAppConfig, cacheBackend: 'indexeddb' };
 
 export async function isWebLLMModelCached(modelId) {
@@ -27,6 +35,45 @@ export async function isWebLLMModelCached(modelId) {
     } catch (error) {
         console.warn('Unable to inspect the WebLLM model cache:', error);
         return false;
+    }
+}
+
+/**
+ * Delete compiled model libraries left behind by older WebLLM builds. Each
+ * upgrade moves model_lib to a new URL, and the old WASM is never read again.
+ * Weights are untouched. Best effort: any failure just leaves the files.
+ */
+export async function pruneStaleWebLLMLibraries(appConfig = WEBLLM_APP_CONFIG) {
+    if (typeof indexedDB === 'undefined' || typeof indexedDB.databases !== 'function') return 0;
+    // Opening a database that doesn't exist would create an empty one that
+    // WebLLM's own versioned open can't upgrade, so only touch an existing one.
+    const exists = (await indexedDB.databases()).some(db => db.name === 'webllm/wasm');
+    if (!exists) return 0;
+    const current = new Set(appConfig.model_list.map(record => record.model_lib));
+    const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('webllm/wasm');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+    try {
+        if (!db.objectStoreNames.contains('urls')) return 0;
+        const keys = await new Promise((resolve, reject) => {
+            const request = db.transaction('urls', 'readonly').objectStore('urls').getAllKeys();
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+        const stale = keys.filter(key => typeof key === 'string'
+            && key.includes('/web-llm-models/') && !current.has(key));
+        if (!stale.length) return 0;
+        await new Promise((resolve, reject) => {
+            const transaction = db.transaction('urls', 'readwrite');
+            for (const key of stale) transaction.objectStore('urls').delete(key);
+            transaction.oncomplete = resolve;
+            transaction.onerror = () => reject(transaction.error);
+        });
+        return stale.length;
+    } finally {
+        db.close();
     }
 }
 
@@ -166,16 +213,38 @@ export class BrowserRAG {
         return this.modelConstraints;
     }
 
-    _configuredReasoningMode() {
+    /**
+     * The mode a switchable model runs in. Helper calls (HyDE, suggestions,
+     * cluster labels) never need reasoning, so they always run direct.
+     */
+    _effectiveReasoningMode({ helper = false } = {}) {
+        if (helper) return 'direct';
         return window.ConfigManager?.getConfig()?.llm?.reasoning_mode
             || this.reasoningMode
             || 'direct';
     }
 
+    /** True when this request lets the model reason before it answers. */
+    requestReasons(options = {}) {
+        const model = this.modelConstraints;
+        if (!model?.hasThinkMode) return false;
+        if (model.responseMode !== 'switchable') return true;
+        return this._effectiveReasoningMode(options) === 'reasoning';
+    }
+
+    /** Output budget with room for reasoning; direct requests keep theirs. */
+    reasoningTokenBudget(maxTokens, options = {}) {
+        if (!this.requestReasons(options)) return maxTokens;
+        return Math.min(
+            this.modelConstraints.maxTokens[1],
+            Math.max(maxTokens * 3, maxTokens + REASONING_TOKEN_FLOOR)
+        );
+    }
+
     /** Append Qwen3's documented mode switch to the final user turn. */
-    _applyReasoningSwitch(messages) {
+    _applyReasoningSwitch(messages, options = {}) {
         if (this.modelConstraints?.responseMode !== 'switchable') return messages;
-        const configuredMode = this._configuredReasoningMode();
+        const configuredMode = this._effectiveReasoningMode(options);
         const control = configuredMode === 'reasoning'
             ? this.modelConstraints?.thinkSwitch
             : this.modelConstraints?.noThinkSwitch;
@@ -192,8 +261,8 @@ export class BrowserRAG {
     }
 
     /** Single choke point for everything handed to WebLLM's chat completions. */
-    _chatMessages(messages) {
-        return this._applyReasoningSwitch(normalizeWebLLMMessages(messages));
+    _chatMessages(messages, options = {}) {
+        return this._applyReasoningSwitch(normalizeWebLLMMessages(messages), options);
     }
 
     /**
@@ -201,10 +270,10 @@ export class BrowserRAG {
      * Direct mode starts the reply with an empty think block; reasoning mode
      * leaves the reply header alone, as the model's own template does.
      */
-    _reasoningRequestOptions() {
+    _reasoningRequestOptions(options = {}) {
         const model = this.modelConstraints;
         if (model?.responseMode !== 'switchable' || model.thinkControl !== 'enable_thinking') return {};
-        return this._configuredReasoningMode() === 'reasoning'
+        return this._effectiveReasoningMode(options) === 'reasoning'
             ? {}
             : { extra_body: { enable_thinking: false } };
     }
@@ -690,6 +759,7 @@ export class BrowserRAG {
             }
 
             this.isInitialized = true;
+            pruneStaleWebLLMLibraries().catch(error => console.debug('Old WebLLM libraries kept:', error?.message || error));
             this.isSuspended = false;
             console.log = originalConsoleLog;
             console.info = originalConsoleInfo;
@@ -790,11 +860,8 @@ export class BrowserRAG {
             const hydeTemperature = options.temperature ?? freshConfig.hyde_temperature ?? this.hydeTemperature;
             let maxTokens = options.maxTokens ?? freshConfig.hyde_max_tokens ?? this.hydeMaxTokens;
 
-            // Think-mode models need extra token budget for reasoning + answer
-            if (this.modelConstraints?.hasThinkMode) {
-                const boosted = maxTokens * 3;
-                maxTokens = Math.min(boosted, this.modelConstraints.maxTokens[1]);
-            }
+            // Reasoning-only models still think here and need room for it
+            maxTokens = this.reasoningTokenBudget(maxTokens, { helper: true });
 
             const userPrompt = `${hydePrompt}
 
@@ -803,8 +870,8 @@ ${question}`;
             try {
                 this._emitOperationState(operation, 'generating');
                 const completion = await this.engine.chat.completions.create({
-                    ...this._reasoningRequestOptions(),
-                    messages: this._chatMessages([{ role: 'user', content: userPrompt }]),
+                    ...this._reasoningRequestOptions({ helper: true }),
+                    messages: this._chatMessages([{ role: 'user', content: userPrompt }], { helper: true }),
                     temperature: hydeTemperature,
                     max_tokens: maxTokens,
                     top_p: 0.9,
@@ -1040,9 +1107,7 @@ ${question}`;
             this.modelConstraints.maxTokens[0],
             Math.min(this.modelConstraints.maxTokens[1], options.maxTokens ?? this.maxTokens)
         );
-        if (this.modelConstraints?.hasThinkMode) {
-            maxTokens = Math.min(maxTokens * 3, this.modelConstraints.maxTokens[1]);
-        }
+        maxTokens = this.reasoningTokenBudget(maxTokens);
 
         const generationStarted = Date.now();
         const completion = await this.engine.chat.completions.create({
@@ -1072,6 +1137,7 @@ ${question}`;
             if (visible && typeof options.onChunk === 'function') options.onChunk(visible, answer);
         }
         answer += thinkFilter.flush();
+        if (thinkFilter.truncated && !wasStopped) throw reasoningTruncatedError();
         answer = this._stripThinkingTokens(answer);
 
         const metadata = {
@@ -1191,16 +1257,18 @@ ${question}`;
                 return '';
             },
 
+            /** True when the output ended inside an unfinished think block. */
+            truncated: false,
+
             /**
-             * Finalize — if the model ended mid-think (token limit), return nothing.
-             * The reasoning was internal, there's no answer to show.
+             * Finalize. If the model ended mid-think (token limit), return
+             * nothing: the reasoning is internal and never shown as an answer.
              */
             flush() {
                 if (insideThink && !thinkDone) {
-                    // Model used all tokens on thinking — return the reasoning as the answer
-                    const out = buffer;
+                    this.truncated = true;
                     buffer = '';
-                    return out;
+                    return '';
                 }
                 // Return any remaining buffer
                 const out = buffer;
@@ -1712,10 +1780,10 @@ ${question}`;
                 systemPrompt = null
             } = options;
 
-            const maxTokens = Math.max(
+            const maxTokens = this.reasoningTokenBudget(Math.max(
                 this.modelConstraints.maxTokens[0],
                 Math.min(this.modelConstraints.maxTokens[1], rawMax)
-            );
+            ), { helper: true });
 
             const messages = [];
             if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
@@ -1723,8 +1791,8 @@ ${question}`;
             this._emitOperationState(operation, 'generating');
 
             const completion = await this.engine.chat.completions.create({
-                ...this._reasoningRequestOptions(),
-                messages: this._chatMessages(messages),
+                ...this._reasoningRequestOptions({ helper: true }),
+                messages: this._chatMessages(messages, { helper: true }),
                 temperature,
                 max_tokens: maxTokens,
                 top_p: topP,
@@ -1806,6 +1874,7 @@ ${question}`;
                 if (visible) options.onChunk?.(visible, answer);
             }
             answer += thinkFilter.flush();
+            if (thinkFilter.truncated && !wasStopped) throw reasoningTruncatedError();
             answer = this._stripThinkingTokens(answer).trim();
             if (!wasStopped && !answer) {
                 const error = new Error('WebLLM returned an empty completion.');

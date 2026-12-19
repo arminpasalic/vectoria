@@ -136,13 +136,18 @@ test('no-thinking soft switch is only claimed where the vendor documents it', as
         .map(([id]) => id);
 
     assert.ok(withSwitch.length > 0);
-    // Qwen3 documents /no_think. MiniCPM5 switches through WebLLM's
-    // enable_thinking flag instead; Qwen3.5 has not been verified with it.
+    // Qwen3 documents /no_think. MiniCPM5 and Qwen3.5 switch through WebLLM's
+    // enable_thinking flag instead, matching their own chat templates.
     assert.ok(withSwitch.every(id => id.startsWith('Qwen3-')), withSwitch.join(', '));
     assert.ok(withSwitch.every(id => MODEL_CONSTRAINTS[id].thinkSwitch === '/think'));
     for (const id of ['Qwen3.5-4B-q4f16_1-MLC', 'Qwen3.5-9B-q4f16_1-MLC']) {
         assert.equal(MODEL_CONSTRAINTS[id].noThinkSwitch, undefined);
         assert.equal(MODEL_CONSTRAINTS[id].hasThinkMode, true, `${id} still needs the think filter`);
+    }
+    for (const size of ['0.8B', '2B', '4B', '9B']) {
+        const model = MODEL_CONSTRAINTS[`Qwen3.5-${size}-q4f16_1-MLC`];
+        assert.equal(model.responseMode, 'switchable', size);
+        assert.equal(model.thinkControl, 'enable_thinking', size);
     }
 });
 
@@ -163,7 +168,6 @@ test('the WebLLM 0.2.89 models are in the catalog with their measured sizes', as
     const { MODEL_CONSTRAINTS } = await import('../web_interface/static/js/model-constraints.js?webllm-0-2-89');
     const smol = MODEL_CONSTRAINTS['SmolLM3-3B-q4f16_1-MLC'];
     const minicpm = MODEL_CONSTRAINTS['MiniCPM5-2B-q4f16_1-MLC'];
-    const lfm = MODEL_CONSTRAINTS['LFM2.5-1.2B-Instruct-q4f16_1-MLC'];
     assert.equal(minicpm.responseMode, 'switchable');
     assert.equal(minicpm.thinkControl, 'enable_thinking');
     assert.equal(minicpm.noThinkSwitch, undefined);
@@ -173,15 +177,12 @@ test('the WebLLM 0.2.89 models are in the catalog with their measured sizes', as
     assert.equal(smol.catalogGroup, 'reasoning');
     assert.equal(smol.thinkControl, undefined);
     assert.equal(smol.hasThinkMode, true);
-    assert.equal(lfm.responseMode, 'direct');
-    assert.equal(lfm.catalogGroup, 'direct');
-    assert.equal(lfm.hasThinkMode, undefined);
-    assert.equal(lfm.ragTier, 'limited');
     assert.equal(smol.weightBytes, 1729957888);
     assert.equal(minicpm.weightBytes, 1415925760);
-    assert.equal(lfm.weightBytes, 658503168);
-    assert.equal(catalogModule.formatDecimalBytes(lfm.downloadBytes), '669 MB');
-    for (const model of [smol, minicpm, lfm]) assert.equal(model.requiresShaderF16, true);
+    assert.equal(catalogModule.formatDecimalBytes(minicpm.downloadBytes), '1.43 GB');
+    for (const model of [smol, minicpm]) assert.equal(model.requiresShaderF16, true);
+    // LFM2.5 1.2B was tried and dropped: it summarized unrelated sources
+    assert.equal(MODEL_CONSTRAINTS['LFM2.5-1.2B-Instruct-q4f16_1-MLC'], undefined);
     assert.equal(MODEL_CONSTRAINTS['Llama-3.2-3B-Instruct-q4f16_1-MLC'].requiresShaderF16, false);
     assert.equal(MODEL_CONSTRAINTS['gemma-4-E2B-it-q4f16_1-MLC'].requiresShaderF16, true);
 });
