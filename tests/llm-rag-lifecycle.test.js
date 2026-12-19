@@ -2,18 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { INTERNAL_METADATA_KEYS, normalizeLocalAIError } from '../web_interface/static/js/browser-ml/chat-context.js';
+import { INTERNAL_METADATA_KEYS, buildEvidenceContext, fillPromptTemplate, normalizeLocalAIError } from '../web_interface/static/js/browser-ml/chat-context.js';
 import { rerankAndDiversify } from '../web_interface/static/js/browser-ml/retrieval-ranking.js';
+import { BrowserVectorSearch, BM25Search } from '../web_interface/static/js/browser-ml/vector-search.js';
+import { buildChunkIndex } from '../web_interface/static/js/browser-ml/embedding/tier3ChunkEmbeddings.js';
 import { DEFAULT_CONFIG } from '../web_interface/static/js/config-manager.js';
 
 const rawSource = await readFile(new URL('../web_interface/static/js/browser-ml/llm-rag.js', import.meta.url), 'utf8');
 const executableSource = rawSource
     .replace(/^import .*?;\n/gm, '')
-    .replace('export async function isWebLLMModelCached', 'async function isWebLLMModelCached')
-    .replace('export async function pruneStaleWebLLMLibraries', 'async function pruneStaleWebLLMLibraries')
+    .replace(/export async function /g, 'async function ')
     .replace(/import\.meta\.url/g, '"https://vectoria.invalid/llm-rag.js"')
     .replace('export class BrowserRAG', 'class BrowserRAG')
-    .concat('\nglobalThis.BrowserRAG = BrowserRAG;\nglobalThis.pruneStaleWebLLMLibraries = pruneStaleWebLLMLibraries;');
+    .concat('\nglobalThis.BrowserRAG = BrowserRAG;\nglobalThis.pruneStaleWebLLMLibraries = pruneStaleWebLLMLibraries;\nglobalThis.webLLMModelCacheState = webLLMModelCacheState;\nglobalThis.isWebLLMModelCached = isWebLLMModelCached;');
 
 function loadRAGModule(extra = {}) {
     const context = {
@@ -21,7 +22,7 @@ function loadRAGModule(extra = {}) {
         performance: { now: () => 0 },
         localStorage: { getItem: () => null, setItem() {} },
         getModelConstraints: () => ({ contextWindow: 2048, temp: [0, 2], maxTokens: [1, 2048] }),
-        rerankAndDiversify, DEFAULT_CONFIG, INTERNAL_METADATA_KEYS,
+        rerankAndDiversify, DEFAULT_CONFIG, INTERNAL_METADATA_KEYS, buildEvidenceContext, fillPromptTemplate,
         prebuiltAppConfig: { model_list: [] },
         hasModelInCache: async () => false,
         CreateWebWorkerMLCEngine: async () => { throw new Error('unused'); },
@@ -95,6 +96,8 @@ function loadBrowserRAG() {
         }),
         rerankAndDiversify,
         INTERNAL_METADATA_KEYS,
+        buildEvidenceContext,
+        fillPromptTemplate,
         // llm-rag.js imports its fallbacks from config-manager.js, so the VM
         // harness supplies the real DEFAULT_CONFIG rather than a stub.
         DEFAULT_CONFIG,
@@ -574,4 +577,100 @@ test('local AI failures normalize thrown values into stable recovery classes', (
 
 test('deprecated runtimeStatsText liveness probing is absent', () => {
     assert.doesNotMatch(rawSource, /runtimeStatsText\s*\(/);
+});
+
+test('MCP and one-shot context keep the passage that answers, within the given budget', async () => {
+    const D = 4;
+    const axis = (i, w = 1) => Array.from({ length: D }, (_, j) => (j === i ? w : 0.05));
+    const filler = n => `Section ${n} reviews the harbor budget and routine waterfront business with residents. `.repeat(4);
+    const chunks = Array.from({ length: 8 }, (_, i) => ({
+        chunkId: `doc_0_chunk_${i}`, docId: 'doc_0', chunkIndex: i,
+        text: i === 7 ? 'The Harbor Line retrofit budget was approved at 4.2 million kroner.' : filler(i),
+        embedding: i === 7 ? axis(0) : axis(1, 0.6 + i * 0.01), metadata: { department: 'Port' }
+    }));
+    chunks.push({ chunkId: 'doc_1_chunk_0', docId: 'doc_1', chunkIndex: 0, text: 'A short note about tomatoes.', embedding: axis(2), metadata: {} });
+    const parents = new BrowserVectorSearch(D);
+    await parents.buildIndex([axis(0), axis(2)], ['doc_0', 'doc_1'], [
+        { id: 'doc_0', text: chunks.slice(0, 8).map(c => c.text).join(' '), metadata: { department: 'Port' } },
+        { id: 'doc_1', text: 'A short note about tomatoes.', metadata: {} }
+    ]);
+    const chunkIndex = buildChunkIndex(chunks, BrowserVectorSearch);
+    const bm25 = new BM25Search();
+    bm25.buildIndex(chunks.map(c => ({ id: c.chunkId, text: c.text, metadata: { parent_id: c.docId, chunk_index: c.chunkIndex } })), chunks.map(c => c.chunkId));
+    const rag = createRAG(parents, chunkIndex, bm25);
+    rag.loadSavedConfig = () => ({});
+    rag.userTemplate = 'Documents:\n{context}\n\nQuestion: {question}';
+
+    const question = 'How much was the Harbor Line retrofit budget?';
+    const tight = await rag.retrieveContext(question, axis(0), { numResults: 2, contextTokenBudget: 260, includeMetadata: true, similarityThreshold: 0 });
+    assert.match(tight.context, /4\.2 million kroner/, 'the answer survives a tight budget');
+    assert.doesNotMatch(tight.context, /doc_0_chunk_|parent_id/);
+    assert.equal(tight.metadata.maxContextTokens, 260);
+    assert.ok(tight.metadata.tokensUsed <= 260);
+    assert.match(tight.contextPrompt, /^Documents:\n\[Doc 1\]/);
+
+    const roomy = await rag.retrieveContext(question, axis(0), { numResults: 2, contextTokenBudget: 8000, similarityThreshold: 0 });
+    assert.ok(roomy.metadata.tokensUsed > tight.metadata.tokensUsed, 'a larger budget carries more evidence');
+    assert.equal(roomy.metadata.contextLimited, false);
+});
+
+test('prompt templates are filled literally, whatever the documents contain', () => {
+    const filled = fillPromptTemplate('Q: {question}\nDocs: {context}', {
+        context: "Price $& rose; the template says {question} here; tail $' end",
+        question: 'Why did $1 rise?'
+    });
+    assert.equal(filled, "Q: Why did $1 rise?\nDocs: Price $& rose; the template says {question} here; tail $' end");
+});
+
+test('external retrieval gets an evidence budget sized for external models', async () => {
+    const pipeline = await readFile(new URL('../web_interface/static/js/browser-ml/index.js', import.meta.url), 'utf8');
+    assert.match(pipeline, /const EXTERNAL_CONTEXT_TOKENS = 8000;/);
+    assert.match(pipeline, /retrieveContext\(question, questionEmbedding, \{\n\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*contextTokenBudget: EXTERNAL_CONTEXT_TOKENS,/);
+    assert.doesNotMatch(rawSource, /_buildChunkedContext|_dynamicChunk/);
+});
+
+test('datasets without chunk embeddings still get keyword search in Ask', async () => {
+    const D = 4;
+    const axis = i => Array.from({ length: D }, (_, j) => (j === i ? 1 : 0));
+    const docs = [
+        { id: 'doc_0', text: 'Invoice INV-7713 from Harbor Office Supply, paid on 4 May.', metadata: { team: 'finance' } },
+        { id: 'doc_1', text: 'A recipe for slow-roasted tomatoes.', metadata: { team: 'kitchen' } },
+        { id: 'doc_2', text: 'Weekend weather: rain and wind on the coast.', metadata: { team: 'news' } }
+    ];
+    const parents = new BrowserVectorSearch(D);
+    await parents.buildIndex([axis(0), axis(1), axis(2)], docs.map(d => d.id), docs);
+    const bm25 = new BM25Search();
+    bm25.buildIndex(docs, docs.map(d => d.id));
+    const rag = createRAG(parents, null, bm25);
+    rag.loadSavedConfig = () => ({});
+
+    // The embedding points at the recipe; only keyword search knows the code
+    const hybrid = await rag.retrieveContext('INV-7713', axis(1), { numResults: 3, similarityThreshold: 0.5 });
+    assert.equal(hybrid.metadata.retrieval.fusion_method, 'RRF');
+    assert.equal(hybrid.metadata.retrieval.bm25_count, 1);
+    assert.equal(hybrid.sources[0].doc_id, 'doc_0', 'the exact identifier ranks first');
+
+    const semantic = await rag.retrieveContext('INV-7713', axis(1), { numResults: 3, similarityThreshold: 0.5, vectorWeight: 1 });
+    assert.equal(semantic.metadata.retrieval.fusion_method, 'vector-only');
+    assert.ok(!semantic.sources.some(source => source.doc_id === 'doc_0'));
+
+    const keyword = await rag.retrieveContext('tomatoes', axis(2), { numResults: 3, vectorWeight: 0 });
+    assert.equal(keyword.metadata.retrieval.fusion_method, 'bm25-only');
+    assert.deepEqual(keyword.sources.map(source => source.doc_id), ['doc_1']);
+
+    // Scopes apply to the keyword side too
+    const scoped = await rag.retrieveContext('INV-7713', axis(1), { numResults: 3, similarityThreshold: 0.5, allowedDocIds: ['doc_1'] });
+    assert.ok(scoped.sources.every(source => source.doc_id === 'doc_1'));
+});
+
+test('the model cache check tells "missing" apart from "could not read"', async () => {
+    const present = loadRAGModule({ hasModelInCache: async () => true });
+    assert.equal(await present.webLLMModelCacheState('m'), true);
+    assert.equal(await present.isWebLLMModelCached('m'), true);
+    const missing = loadRAGModule({ hasModelInCache: async () => false });
+    assert.equal(await missing.webLLMModelCacheState('m'), false);
+    const unreadable = loadRAGModule({ hasModelInCache: async () => { throw new Error('IndexedDB blocked'); } });
+    assert.equal(await unreadable.webLLMModelCacheState('m'), null, 'an unreadable cache is not an eviction');
+    assert.equal(await unreadable.isWebLLMModelCached('m'), false);
+    assert.equal(await present.webLLMModelCacheState(''), null);
 });

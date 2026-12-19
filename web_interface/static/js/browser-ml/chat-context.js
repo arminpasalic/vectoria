@@ -14,6 +14,22 @@ export function estimateChatTokens(value) {
     return Math.ceil((text.length / 3) * 1.1);
 }
 
+/**
+ * Fill {context} and {question} in one pass. Chained String.replace calls
+ * read "$&" or "$'" in a document or question as replacement patterns, and
+ * would put the question into evidence that happens to contain "{question}".
+ * Only the first occurrence of each placeholder is filled, as before.
+ */
+export function fillPromptTemplate(template, { context = '', question = '' } = {}) {
+    const values = { context: String(context), question: String(question) };
+    const filled = new Set();
+    return String(template).replace(/\{(context|question)\}/g, (placeholder, key) => {
+        if (filled.has(key)) return placeholder;
+        filled.add(key);
+        return values[key];
+    });
+}
+
 export function truncateToTokenBudget(value, tokenBudget) {
     const text = String(value || '').trim();
     if (!text || tokenBudget <= 0) return '';
@@ -795,7 +811,7 @@ export function buildDocumentChatPrompt({
     let template = String(userTemplate || 'Question: {question}\n\nDocuments:\n{context}');
     if (!template.includes('{context}')) template += '\n\nDocuments:\n{context}';
     if (!template.includes('{question}')) template += '\n\nQuestion: {question}';
-    const fixedUser = template.replace('{context}', '').replace('{question}', String(question || ''));
+    const fixedUser = fillPromptTemplate(template, { question: String(question || '') });
     const fixedTokens = promptTokenTotal([{ role: 'system', content: system }, { role: 'user', content: fixedUser }]);
     const minimumEvidence = Math.max(220, Math.floor(windowTokens * 0.14));
     let inputBudget = windowTokens - safetyTokens - outputTokens;
@@ -828,9 +844,7 @@ export function buildDocumentChatPrompt({
 
     const requestedSourceCount = Math.max(1, Math.floor(Number(maxSources) || 5));
     let evidence = buildEvidenceContext(sources, evidenceBudget, { includeMetadata, metadataFields, maxSources: requestedSourceCount });
-    let userContent = template
-        .replace('{context}', evidence.context)
-        .replace('{question}', String(question || '').trim());
+    let userContent = fillPromptTemplate(template, { context: evidence.context, question: String(question || '').trim() });
     let messages = [{ role: 'system', content: systemWithContinuityDigest(system, effectiveMemory) }, ...effectiveMemory.messages, { role: 'user', content: userContent }];
     let usedInputTokens = promptTokenTotal(messages);
     if (usedInputTokens > inputBudget) {
@@ -844,9 +858,7 @@ export function buildDocumentChatPrompt({
     if (usedInputTokens > inputBudget) {
         const overflow = usedInputTokens - inputBudget;
         evidence = buildEvidenceContext(sources, Math.max(minimumEvidence, evidence.tokens - overflow - 8), { includeMetadata, metadataFields, maxSources: requestedSourceCount });
-        userContent = template
-            .replace('{context}', evidence.context)
-            .replace('{question}', String(question || '').trim());
+        userContent = fillPromptTemplate(template, { context: evidence.context, question: String(question || '').trim() });
         messages = [{ role: 'system', content: systemWithContinuityDigest(system, effectiveMemory) }, ...effectiveMemory.messages, { role: 'user', content: userContent }];
         usedInputTokens = promptTokenTotal(messages);
     }

@@ -73,3 +73,19 @@ test('a real model download never promises "a few seconds" or shows NaN speed', 
     assert.match(integration, /phase === 'download' && elapsedSeconds >= 1/);
     assert.match(integration, /function formatBytes\(bytes\) \{\n\s*if \(!Number\.isFinite\(bytes\) \|\| bytes <= 0\) return '0 B';/);
 });
+
+test('downloaded models are protected from eviction, and an eviction is explained', () => {
+    // Persistence is requested once, right after the person downloaded the models
+    assert.match(integration, /requestPersistentStorage\(\);\n\s*return \{ llmError \};/);
+    assert.match(integration, /localStorage\.getItem\('vectoria_persist_requested'\) === 'true'\) return;/);
+    // Only a definite "missing" counts as evicted
+    assert.match(integration, /\(await webLLMModelCacheState\(modelId\)\) === false/);
+    assert.match(integration, /names\.includes\('transformers-cache'\)/);
+    // A returning visit checks before trusting the cached flag, and re-downloads with progress when online
+    assert.match(index, /const eviction = await handleEvictedModels\(\);\n\s*if \(eviction\.mustDownload\) \{\n\s*alreadyReady = false;\n\s*autoStartSetup = eviction\.online;/);
+    assert.ok(index.indexOf('await handleEvictedModels()') < index.indexOf('await prepareBrowserMLFromCache()'));
+    assert.match(integration, /you're offline\. Connect to the internet to download them again/);
+    assert.match(integration, /map and search still work/);
+    // A cached language model keeps its flag when only the embeddings were removed
+    assert.match(integration, /if \(missing\.includes\('llm'\)\) \{\n\s*try \{ localStorage\.removeItem\('vectoria_models_cached'\); \} catch \(_\) \{\}/);
+});

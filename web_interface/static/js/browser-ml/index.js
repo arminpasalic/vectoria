@@ -35,6 +35,9 @@ import {
 import { BrowserReranker } from './reranker.js';
 import { rerankAndDiversify } from './retrieval-ranking.js';
 
+// Evidence budget for context handed to an external model (MCP or connected AI)
+const EXTERNAL_CONTEXT_TOKENS = 8000;
+
 // UMAP cannot lay out fewer points (it fails with an undefined error at 2)
 const MIN_DOCUMENTS = 3;
 
@@ -1425,6 +1428,9 @@ export class BrowserMLPipeline {
         const textToEmbed = options.hydeText || question;
         const questionEmbedding = await this.embeddings.embedSingle(textToEmbed, { mode: 'query' });
         const result = await this.rag.retrieveContext(question, questionEmbedding, {
+            // This context goes to an external model (MCP client or connected
+            // AI), not the local 4K one, so it gets room for full passages
+            contextTokenBudget: EXTERNAL_CONTEXT_TOKENS,
             ...options,
             allowedDocIds
         });

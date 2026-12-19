@@ -5,7 +5,7 @@
  */
 
 import { pipeline } from './browser-ml/index.js';
-import { isWebLLMModelCached } from './browser-ml/llm-rag.js';
+import { isWebLLMModelCached, webLLMModelCacheState } from './browser-ml/llm-rag.js';
 import {
     matchesMetadataFilters,
     normalizeMetadataFilters
@@ -420,6 +420,8 @@ export async function initializeBrowserML() {
         } else if (llmError) {
             showToast(`Map and search are ready. Ask's language model didn't download: ${describeModelSetupError(llmError)}`, 'warning');
         }
+        // Gigabytes now sit in browser storage; ask the browser to keep them
+        requestPersistentStorage();
         return { llmError };
     } catch (error) {
         console.error('Browser ML initialization failed:', error);
@@ -435,6 +437,74 @@ export async function initializeBrowserML() {
  * Restore a previously downloaded installation without warming either model.
  * This makes repeat page loads fast and keeps GPU/RAM available for file work.
  */
+/**
+ * Ask the browser to keep Vectoria's storage. Best-effort storage can be
+ * cleared under disk pressure, which throws away gigabytes of models.
+ * Chrome and Safari decide silently; Firefox asks once, so this runs once,
+ * right after the person chose to download the models.
+ */
+export async function requestPersistentStorage() {
+    try {
+        if (!navigator.storage?.persist || await navigator.storage.persisted()) return;
+        if (localStorage.getItem('vectoria_persist_requested') === 'true') return;
+        localStorage.setItem('vectoria_persist_requested', 'true');
+        await navigator.storage.persist();
+    } catch (_) {}
+}
+
+/**
+ * Which downloaded models the browser has since removed. A returning visit
+ * assumed they were there and would download them again without a word, or
+ * fail offline. Only a definite "missing" counts; an unreadable cache doesn't.
+ */
+export async function findEvictedModels() {
+    const missing = [];
+    try {
+        if (typeof caches !== 'undefined') {
+            const names = await caches.keys();
+            const model = String(pipeline.embeddings?.modelName || 'multilingual-e5-small').split('/').pop();
+            const cache = names.includes('transformers-cache') ? await caches.open('transformers-cache') : null;
+            const requests = cache ? await cache.keys() : [];
+            if (!requests.some(request => request.url.includes(model) && /\.onnx/.test(request.url))) missing.push('embeddings');
+        }
+    } catch (_) {}
+    try {
+        const modelId = window.ConfigManager?.getConfig()?.llm?.model_id;
+        if (localStorage.getItem('vectoria_models_cached') === 'true' && getGenerationMode() !== 'external'
+            && (await webLLMModelCacheState(modelId)) === false) {
+            missing.push('llm');
+        }
+    } catch (_) {}
+    return missing;
+}
+
+/**
+ * On a returning visit, say plainly when the browser removed the models.
+ * Returns whether the setup has to download them again before map and search work.
+ */
+export async function handleEvictedModels() {
+    const missing = await findEvictedModels();
+    if (!missing.length) return { mustDownload: false, online: true };
+    const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+    // This flag tracks the language model only
+    if (missing.includes('llm')) {
+        try { localStorage.removeItem('vectoria_models_cached'); } catch (_) {}
+    }
+    if (missing.includes('embeddings')) {
+        try { localStorage.removeItem('vectoria_models_ready'); } catch (_) {}
+        showToast(online
+            ? 'Your browser removed the downloaded AI models to free up space. Downloading them again.'
+            : "Your browser removed the downloaded AI models to free up space, and you're offline. Connect to the internet to download them again.",
+        'warning');
+        return { mustDownload: true, online };
+    }
+    showToast(online
+        ? "Your browser removed Ask's language model to free up space. It downloads again the first time you use Ask."
+        : "Your browser removed Ask's language model to free up space. Ask needs an internet connection to download it again; map and search still work.",
+    'warning');
+    return { mustDownload: false, online };
+}
+
 export async function prepareBrowserMLFromCache() {
     await pipeline.initialize({}, { deferModels: true });
     window.browserML.isReady = true;

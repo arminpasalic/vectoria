@@ -8,7 +8,7 @@ import { getModelConstraints } from "../model-constraints.js";
 // Defaults are owned by config-manager.js. Never re-declare them here: this
 // file previously kept its own copies, which silently drifted out of sync.
 import { DEFAULT_CONFIG } from "../config-manager.js";
-import { INTERNAL_METADATA_KEYS, sanitizeCitationBounds } from "./chat-context.js";
+import { INTERNAL_METADATA_KEYS, buildEvidenceContext, fillPromptTemplate, sanitizeCitationBounds } from "./chat-context.js";
 import { rerankAndDiversify } from "./retrieval-ranking.js";
 
 /**
@@ -29,12 +29,17 @@ function reasoningTruncatedError() {
 const WEBLLM_APP_CONFIG = { ...prebuiltAppConfig, cacheBackend: 'indexeddb' };
 
 export async function isWebLLMModelCached(modelId) {
-    if (!modelId) return false;
+    return (await webLLMModelCacheState(modelId)) === true;
+}
+
+/** true or false when the cache could be read, null when it couldn't. */
+export async function webLLMModelCacheState(modelId) {
+    if (!modelId) return null;
     try {
         return await hasModelInCache(modelId, WEBLLM_APP_CONFIG);
     } catch (error) {
         console.warn('Unable to inspect the WebLLM model cache:', error);
-        return false;
+        return null;
     }
 }
 
@@ -946,7 +951,6 @@ ${question}`;
             : null;
 
         let results;
-        let isChunkBased = false;
         let retrievalMetrics;
 
         if (this.chunkVectorSearch && this.chunkVectorSearch.isBuilt) {
@@ -989,7 +993,6 @@ ${question}`;
                 }).map(result => ({ ...result, text: result.text || result.metadata?.text || '' }));
             } else {
                 results = parentGroups;
-                isChunkBased = true;
             }
 
             retrievalMetrics = {
@@ -1004,18 +1007,35 @@ ${question}`;
                 requested_k: chunkRetrievalK
             };
         } else {
+            // Datasets saved without chunk embeddings search whole documents.
+            // They get the same hybrid search; the keyword index is the
+            // document-level one (see setBM25Search in the pipeline's loader).
             const parentCandidateCount = Math.max(numResults, Math.min(retrievalK || numResults * 4, numResults * 4));
-            results = this.vectorSearch.search(questionEmbedding, parentCandidateCount, {
-                minScore: similarityThreshold,
-                includeMetadata: true,
-                filter: docFilter
-            }).map(result => ({ ...result, text: result.text || result.metadata?.text || '' }));
+            const vectorResults = vectorWeight > 0
+                ? this.vectorSearch.search(questionEmbedding, parentCandidateCount, {
+                    minScore: similarityThreshold,
+                    includeMetadata: true,
+                    filter: docFilter
+                })
+                : [];
+            const bm25Results = vectorWeight < 1 && this.bm25Search?.isBuilt
+                ? this.bm25Search.search(rankingQuery, parentCandidateCount, { filter: docFilter })
+                : [];
+            const fusionMethod = vectorWeight >= 1 || !bm25Results.length
+                ? 'vector-only'
+                : vectorWeight <= 0 ? 'bm25-only' : 'RRF';
+            const fused = fusionMethod === 'vector-only'
+                ? vectorResults
+                : fusionMethod === 'bm25-only'
+                    ? bm25Results
+                    : this._fuseResults(vectorResults, bm25Results, { k: 60, vectorWeight, topK: parentCandidateCount });
+            results = fused.map(result => ({ ...result, text: result.text || result.metadata?.text || '' }));
             retrievalMetrics = {
-                vector_count: results.length,
-                bm25_count: 0,
+                vector_count: vectorResults.length,
+                bm25_count: bm25Results.length,
                 fused_count: results.length,
                 parent_count: results.length,
-                fusion_method: 'vector-only',
+                fusion_method: fusionMethod,
                 scope_size: allowedDocIdSet?.size ?? null,
                 requested_k: retrievalK
             };
@@ -1051,9 +1071,22 @@ ${question}`;
             ? 'neural_rrf_coverage_mmr_v1'
             : 'coverage_mmr_v1';
 
-        const contextResult = isChunkBased
-            ? this._buildChunkedContext(results, includeMetadata, metadataFields)
-            : this._buildContext(results, includeMetadata, metadataFields);
+        // The same evidence builder as Ask: the most relevant passages of a long
+        // document survive the budget, and overlapping chunks aren't repeated.
+        // The default budget fits the local model; callers sending the context
+        // to an external model pass a larger one.
+        const contextTokenBudget = options.contextTokenBudget ?? this._calculateContextBudget();
+        const evidence = buildEvidenceContext(results, contextTokenBudget, {
+            includeMetadata,
+            metadataFields,
+            maxSources: Math.max(numResults, results.length)
+        });
+        const contextResult = {
+            context: evidence.context,
+            contextLimited: evidence.truncatedPassages > 0 || evidence.includedSources.length < results.length,
+            tokensUsed: evidence.tokens,
+            maxTokens: contextTokenBudget
+        };
         return {
             question,
             sources: results,
@@ -1382,69 +1415,10 @@ ${question}`;
     }
 
     /**
-     * Build context string from retrieved documents
-     * @param {Array} results - Retrieved documents
-     * @param {boolean} includeMetadata - Whether to include metadata
-     * @param {Array} metadataFields - Optional array of specific metadata fields to include
-     */
-    _buildContext(results, includeMetadata, metadataFields = undefined) {
-        const maxContextTokens = this._calculateContextBudget();
-        let contextParts = [];
-        let estimatedTokens = 0;
-        let contextLimited = false;
-
-        for (let i = 0; i < results.length; i++) {
-            const result = results[i];
-            const text = result.text || result.metadata?.text || '';
-
-            let contextItem = `[Doc ${i + 1}] ${text}`;
-
-            if (includeMetadata && result.metadata) {
-                // Filter metadata fields if specific fields are requested
-                let metadataEntries = Object.entries(result.metadata)
-                    .filter(([key]) => !INTERNAL_METADATA_KEYS.has(key));
-
-                if (metadataFields && Array.isArray(metadataFields) && metadataFields.length > 0) {
-                    // Only include requested metadata fields
-                    metadataEntries = metadataEntries.filter(([key]) => metadataFields.includes(key));
-                }
-
-                const metadataStr = metadataEntries
-                    .map(([key, value]) => `${key}: ${value}`)
-                    .join(', ');
-
-                if (metadataStr) {
-                    contextItem += `\n   (${metadataStr})`;
-                }
-            }
-
-            const itemTokens = this._estimateTokens(contextItem);
-            if (estimatedTokens + itemTokens < maxContextTokens) {
-                contextParts.push(contextItem);
-                estimatedTokens += itemTokens;
-            } else {
-                console.warn(`⚠️ Context budget reached at ${estimatedTokens} tokens (max: ${maxContextTokens})`);
-                contextLimited = true;
-                break;
-            }
-        }
-
-        return {
-            context: contextParts.join('\n\n'),
-            contextLimited,
-            tokensUsed: estimatedTokens,
-            maxTokens: maxContextTokens
-        };
-    }
-
-    /**
      * Build RAG prompt using saved template
      */
     _buildRAGPrompt(question, context) {
-        // Use saved user template, replacing placeholders
-        return this.userTemplate
-            .replace('{context}', context)
-            .replace('{question}', question);
+        return fillPromptTemplate(this.userTemplate, { context, question });
     }
 
     /**
@@ -1566,103 +1540,6 @@ ${question}`;
         return budget;
     }
 
-    /**
-     * Build context from chunked results with token budget management
-     * Handles dynamic chunking at retrieval time if index-time chunking was disabled
-     * @param {Array} parentGroups - Grouped chunk results
-     * @param {boolean} includeMetadata - Whether to include metadata
-     * @param {Array} metadataFields - Optional specific metadata fields
-     * @returns {Object} { context: string, contextLimited: boolean, tokensUsed: number, maxTokens: number }
-     */
-    _buildChunkedContext(parentGroups, includeMetadata, metadataFields) {
-        const maxContextTokens = this._calculateContextBudget();
-        const contextParts = [];
-        let estimatedTokens = 0;
-        let contextLimited = false;
-
-        // Dynamic chunking threshold: if a single chunk exceeds 30% of context budget
-        const dynamicChunkThreshold = maxContextTokens * 0.3;
-        const dynamicChunkTargetTokens = Math.floor(maxContextTokens * 0.15);
-
-        for (let i = 0; i < parentGroups.length; i++) {
-            const group = parentGroups[i];
-            let parentContext = `\n[Doc ${i + 1}]`;
-
-            // Add document-level metadata once (from first chunk)
-            if (includeMetadata && group.chunks[0].metadata) {
-                let metadataEntries = Object.entries(group.chunks[0].metadata)
-                    .filter(([key]) => !key.startsWith('chunk_') && !INTERNAL_METADATA_KEYS.has(key));
-
-                if (metadataFields && Array.isArray(metadataFields) && metadataFields.length > 0) {
-                    metadataEntries = metadataEntries.filter(([key]) => metadataFields.includes(key));
-                }
-
-                const metadataStr = metadataEntries
-                    .map(([key, value]) => `${key}: ${value}`)
-                    .join(', ');
-
-                if (metadataStr) {
-                    parentContext += `\n   Metadata: ${metadataStr}`;
-                }
-            }
-
-            parentContext += '\n   Relevant passages:';
-
-            // Add relevant chunks, with dynamic chunking for oversized single-chunk documents
-            for (const chunk of group.chunks) {
-                const chunkTextRaw = chunk.text || chunk.metadata?.text || '';
-                const chunkTokensRaw = this._estimateTokens(chunkTextRaw);
-
-                // Check if this is an oversized chunk (likely from disabled chunking)
-                if (chunkTokensRaw > dynamicChunkThreshold && group.chunks.length === 1) {
-                    const dynamicChunks = this._dynamicChunk(chunkTextRaw, dynamicChunkTargetTokens);
-
-                    // Add first few dynamic chunks that fit
-                    for (let j = 0; j < Math.min(dynamicChunks.length, 3); j++) {
-                        const dynChunkText = `\n   » ${dynamicChunks[j]}`;
-                        const dynChunkTokens = this._estimateTokens(dynChunkText);
-
-                        if (estimatedTokens + dynChunkTokens < maxContextTokens) {
-                            parentContext += dynChunkText;
-                            estimatedTokens += dynChunkTokens;
-                        } else {
-                            console.warn(`⚠️ Context budget reached during dynamic chunking at ${estimatedTokens} tokens`);
-                            contextLimited = true;
-                            break;
-                        }
-                    }
-                } else {
-                    // Normal chunk processing
-                    const chunkText = `\n   » ${chunkTextRaw}`;
-                    const chunkTokens = this._estimateTokens(chunkText);
-
-                    if (estimatedTokens + chunkTokens < maxContextTokens) {
-                        parentContext += chunkText;
-                        estimatedTokens += chunkTokens;
-                    } else {
-                        console.warn(`⚠️ Context budget reached at ${estimatedTokens} tokens (max: ${maxContextTokens})`);
-                        contextLimited = true;
-                        break;
-                    }
-                }
-            }
-
-            contextParts.push(parentContext);
-
-            if (estimatedTokens >= maxContextTokens) {
-                contextLimited = true;
-                break;
-            }
-        }
-
-        return {
-            context: contextParts.join('\n\n'),
-            contextLimited,
-            tokensUsed: estimatedTokens,
-            maxTokens: maxContextTokens
-        };
-    }
-
     _normalizeDocScope(allowedDocIds) {
         if (allowedDocIds === null || allowedDocIds === undefined) {
             return null;
@@ -1742,28 +1619,6 @@ ${question}`;
      */
     getConversationLength() {
         return this.conversationHistory.length;
-    }
-
-    /**
-     * Dynamically chunk text at RAG retrieval time
-     * Used when chunking is disabled at index time but documents are too long
-     * @param {string} text - Text to chunk
-     * @param {number} targetTokens - Target tokens per chunk
-     * @returns {Array<string>} Array of text chunks
-     */
-    _dynamicChunk(text, targetTokens) {
-        const targetChars = targetTokens * 3.5; // ~3.5 chars per token
-        const overlap = Math.floor(targetChars * 0.15); // 15% overlap
-        const chunks = [];
-
-        for (let i = 0; i < text.length; i += (targetChars - overlap)) {
-            const chunk = text.slice(i, i + targetChars).trim();
-            if (chunk.length > 0) {
-                chunks.push(chunk);
-            }
-        }
-
-        return chunks;
     }
 
     /**
