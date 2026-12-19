@@ -1,15 +1,23 @@
 /** Pure post-fusion coverage scoring and diversity selection. */
 
+import { isUnspacedScript, searchTokens } from './search-tokens.js';
+
 function normalize(value) {
     return String(value ?? '').normalize('NFKC').toLocaleLowerCase().replace(/\s+/gu, ' ').trim();
 }
 
+// Chinese, Japanese and Thai have no spaces, so they count as character pairs
 function tokens(value) {
-    return normalize(value).match(/[\p{L}\p{M}\p{N}]+(?:['’-][\p{L}\p{M}\p{N}]+)*/gu) || [];
+    return searchTokens(normalize(value), { keepJoined: true });
+}
+
+// Short words carry little meaning, except numbers and character pairs
+function isMeaningful(token) {
+    return token.length > 2 || /\d/u.test(token) || isUnspacedScript(token);
 }
 
 function meaningfulQueryTerms(query) {
-    return [...new Set(tokens(query).filter(token => token.length > 2 || /\d/u.test(token)))];
+    return [...new Set(tokens(query).filter(isMeaningful))];
 }
 
 function resultText(result) {
@@ -37,9 +45,28 @@ export function queryCoverageScore(query, result) {
     return Math.max(0, Math.min(1, (termCoverage * 0.6) + (protectedCoverage * 0.25) + (phraseCoverage * 0.15)));
 }
 
+// Identifiers are what embeddings blur together: INV-7713 and INV-7714 sit
+// side by side in vector space. Letters mixed with digits, or long numbers
+// (order and account numbers); plain years like 2026 are not identifiers.
+function identifierKey(token) {
+    return token.replace(/['’-]/gu, '');
+}
+
+export function queryIdentifiers(query) {
+    return [...new Set(tokens(query)
+        .map(identifierKey)
+        .filter(token => (/\p{L}/u.test(token) && /\p{N}/u.test(token) && token.length >= 3) || /^\p{N}{5,}$/u.test(token)))];
+}
+
+export function identifierCoverage(identifiers, result) {
+    if (!identifiers.length) return 0;
+    const present = new Set(tokens(resultText(result)).map(identifierKey));
+    return identifiers.filter(identifier => present.has(identifier)).length / identifiers.length;
+}
+
 export function lexicalSimilarity(left, right) {
-    const a = new Set(tokens(resultText(left)).filter(token => token.length > 2));
-    const b = new Set(tokens(resultText(right)).filter(token => token.length > 2));
+    const a = new Set(tokens(resultText(left)).filter(isMeaningful));
+    const b = new Set(tokens(resultText(right)).filter(isMeaningful));
     if (!a.size || !b.size) return 0;
     let intersection = 0;
     for (const token of a) if (b.has(token)) intersection++;
@@ -65,11 +92,14 @@ export function rerankAndDiversify(results, query, {
 } = {}) {
     const source = Array.isArray(results) ? results.filter(Boolean) : [];
     if (!source.length) return [];
+    const identifiers = queryIdentifiers(query);
     const scored = source.map((result, index) => {
         const coverage = queryCoverageScore(query, result);
         const rankScore = normalizedRankScore(result, index, source);
-        const relevance = (rankScore * 0.75) + (coverage * 0.25);
-        return { result, coverage, rankScore, relevance, originalRank: index };
+        // An exact identifier match outranks any candidate without it
+        const identifierMatch = identifierCoverage(identifiers, result);
+        const relevance = (rankScore * 0.75) + (coverage * 0.25) + identifierMatch;
+        return { result, coverage, rankScore, relevance, identifierMatch, originalRank: index };
     }).sort((a, b) => b.relevance - a.relevance || a.originalRank - b.originalRank);
 
     const strongest = scored[0]?.relevance || 0;
@@ -96,6 +126,7 @@ export function rerankAndDiversify(results, query, {
         if (!chosen) break;
         chosen.result.retrieval_quality = {
             coverage: chosen.coverage,
+            identifier_match: chosen.identifierMatch,
             normalized_rank: chosen.rankScore,
             relevance: chosen.relevance,
             original_rank: chosen.originalRank

@@ -28,6 +28,8 @@ try {
 } catch (_) { /* best-effort tuning */ }
 
 const EMBED_INIT_TIMEOUT_MS = 180000;
+// Batches this large are file processing; smaller ones are queries
+const KEEP_AWAKE_MIN_TEXTS = 16;
 
 function withTimeout(promise, ms, label) {
     let timeoutId;
@@ -599,10 +601,15 @@ export class BrowserEmbeddings {
             await this.initialize(options.onModelProgress || null);
         }
 
+        // Keep-awake measures (wake lock, silent audio, canvas, title ticker)
+        // are for long processing runs in a background tab. A search query
+        // finishes in milliseconds and must not build and tear them down.
+        const keepAwake = Array.isArray(texts) && texts.length >= KEEP_AWAKE_MIN_TEXTS;
+
         // Route to Web Worker if available for true background execution
         if (this.useWorker && this.workerReady && this.worker) {
             // ANTI-THROTTLE: Request wake lock before starting worker embedding
-            await this._requestWakeLock();
+            if (keepAwake) await this._requestWakeLock();
             try {
                 return await this._embedWithWorker(texts, options);
             } catch (error) {
@@ -613,7 +620,7 @@ export class BrowserEmbeddings {
 
         // Fall back to main thread implementation
         // ANTI-THROTTLE: Request wake lock for main thread processing too
-        await this._requestWakeLock();
+        if (keepAwake) await this._requestWakeLock();
 
         await this._ensureEmbedderReady();
 
@@ -1637,8 +1644,12 @@ BrowserEmbeddings.prototype._enableAntiThrottleHack = function() {
         
         this._audioSource = source;
         if (this._audioContext.state === 'suspended') {
-             console.warn('⚠️ AudioContext started in SUSPENDED state. Browser autoplay policy may be blocking it.');
-             this._audioContext.resume().catch(e => console.warn('⚠️ Auto-resume failed:', e));
+            // Without a user gesture the browser keeps it suspended; the other
+            // keep-awake measures still apply. A close() during the attempt is expected.
+            const context = this._audioContext;
+            context.resume().catch(e => {
+                if (context.state !== 'closed') console.debug('AudioContext resume failed:', e?.message || e);
+            });
         }
 
     } catch (e) {

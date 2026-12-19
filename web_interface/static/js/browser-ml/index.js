@@ -595,10 +595,11 @@ export class BrowserMLPipeline {
 
             // Chunk BM25 for hybrid RAG retrieval
             const chunkBM25Search = new BM25Search();
+            // chunk_index keeps keyword-only chunks in reading order, as on reload
             let chunkDocs = chunks.map(chunk => ({
                 id: chunk.chunk_id,
                 text: chunk.text,
-                metadata: chunk.metadata
+                metadata: { ...chunk.metadata, chunk_index: chunk.position }
             }));
             let chunkIds = chunks.map(c => c.chunk_id);
             chunkBM25Search.buildIndex(chunkDocs, chunkIds);

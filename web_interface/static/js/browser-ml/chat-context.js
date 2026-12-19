@@ -590,27 +590,73 @@ function systemWithContinuityDigest(system, memory) {
     return memory?.digest ? `${system}\n\n${memory.digest}` : system;
 }
 
+function chunkPassages(source) {
+    if (!Array.isArray(source?.chunks)) return [];
+    return source.chunks
+        .map((chunk, position) => {
+            const order = Number(chunk?.metadata?.chunk_index ?? chunk?.chunk_index ?? chunk?.position);
+            return {
+                text: String(chunk?.text || chunk?.metadata?.text || ''),
+                order: Number.isFinite(order) ? order : position,
+                score: Number(chunk?.score) || 0
+            };
+        })
+        .filter(passage => passage.text);
+}
+
+// Neighbouring chunks overlap by design (128 characters by default). Drop the
+// repeated start of the next chunk so the model doesn't read it twice.
+function stripOverlap(previous, next) {
+    for (let size = Math.min(previous.length, next.length, 1000); size >= 20; size--) {
+        if (previous.endsWith(next.slice(0, size))) return { rest: next.slice(size), continues: true };
+    }
+    return { rest: next, continues: false };
+}
+
+// Passages in reading order; consecutive chunks are joined into one
+function renderPassages(passages) {
+    const ordered = [...passages].sort((a, b) => a.order - b.order);
+    const rendered = [];
+    let previous = null;
+    for (const passage of ordered) {
+        if (previous && passage.order === previous.order + 1) {
+            // After a found overlap the text continues mid-sentence, even mid-word
+            const { rest, continues } = stripOverlap(previous.text, passage.text);
+            rendered[rendered.length - 1] += continues || /^\s/.test(rest) ? rest : ` ${rest}`;
+        } else {
+            rendered.push(passage.text);
+        }
+        previous = passage;
+    }
+    return rendered.map(text => text.trim()).filter(Boolean);
+}
+
 function sourcePassages(source) {
-    const chunks = Array.isArray(source?.chunks)
-        ? source.chunks.map(chunk => chunk?.text || chunk?.metadata?.text || '').filter(Boolean)
-        : [];
-    if (chunks.length) return chunks;
+    const chunks = chunkPassages(source);
+    if (chunks.length) return renderPassages(chunks);
     const text = source?.text || source?.content || source?.metadata?.text || '';
     return text ? [text] : [];
 }
 
+// Fields Vectoria adds for its own bookkeeping. They mean nothing to the model
+// and would take the place of real columns in the five metadata slots below.
+export const INTERNAL_METADATA_KEYS = new Set([
+    'text', 'embedding', 'metadata', 'doc_id', 'parent_id', 'chunk_id', 'chunk_index',
+    'chunk_position', 'chunk_chars', 'originalIndex', 'hasEmptyText', 'x', 'y', 'index',
+    'color', 'cluster_color', 'cluster_keywords', 'cluster_keyword_scores', 'cluster_keywords_viz'
+]);
+
 function sourceMetadata(source, metadataFields) {
     const allowed = Array.isArray(metadataFields) ? new Set(metadataFields.map(String)) : null;
     const entries = Object.entries(source?.metadata || {})
-        .filter(([key, value]) => !['text', 'embedding', 'cluster_keywords', 'cluster_keyword_scores'].includes(key)
+        .filter(([key, value]) => !INTERNAL_METADATA_KEYS.has(key)
             && (!allowed || allowed.has(String(key)))
             && value !== null && value !== undefined && String(value).trim() !== '')
         .slice(0, 5);
     return entries.map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(', ') : value}`).join(', ');
 }
 
-function fullSourceBlock(source, sourceNumber, includeMetadata, metadataFields) {
-    const passages = sourcePassages(source);
+function fullSourceBlock(source, sourceNumber, includeMetadata, metadataFields, passages = sourcePassages(source)) {
     if (!passages.length) return '';
     let block = `[Doc ${sourceNumber}]`;
     if (includeMetadata) {
@@ -619,6 +665,27 @@ function fullSourceBlock(source, sourceNumber, includeMetadata, metadataFields) 
     }
     block += `\n${passages.join('\n')}`;
     return block;
+}
+
+/**
+ * A source block within its token allocation. When a long document's
+ * passages don't all fit, keep its most relevant passages and drop the rest,
+ * rather than cutting the block's end: reading order puts the passage that
+ * matched best anywhere, often last.
+ */
+function fitSourceBlock(entry, budget, includeMetadata, metadataFields) {
+    if (estimateChatTokens(entry.full) <= budget) return entry.full;
+    const passages = chunkPassages(entry.source);
+    const block = kept => fullSourceBlock(entry.source, entry.sourceNumber, includeMetadata, metadataFields, renderPassages(kept));
+    if (passages.length > 1) {
+        const byRelevance = [...passages].sort((a, b) => b.score - a.score || a.order - b.order);
+        const kept = [];
+        for (const passage of byRelevance) {
+            if (estimateChatTokens(block([...kept, passage])) <= budget) kept.push(passage);
+        }
+        return kept.length ? block(kept) : truncateToTokenBudget(block([byRelevance[0]]), budget);
+    }
+    return truncateToTokenBudget(entry.full, budget);
 }
 
 export function buildEvidenceContext(sources, tokenBudget, { includeMetadata = false, metadataFields = undefined, maxSources = 5 } = {}) {
@@ -669,7 +736,7 @@ export function buildEvidenceContext(sources, tokenBudget, { includeMetadata = f
     const includedSources = [];
     let truncatedPassages = 0;
     candidates.forEach((entry, index) => {
-        const block = truncateToTokenBudget(entry.full, allocations[index]);
+        const block = fitSourceBlock(entry, allocations[index], includeMetadata, metadataFields);
         if (!block) return;
         blocks.push(block);
         includedSources.push({ ...entry.source, sourceNumber: entry.sourceNumber, includedInContext: true });

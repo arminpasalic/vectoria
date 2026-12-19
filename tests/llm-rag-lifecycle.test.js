@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { normalizeLocalAIError } from '../web_interface/static/js/browser-ml/chat-context.js';
+import { INTERNAL_METADATA_KEYS, normalizeLocalAIError } from '../web_interface/static/js/browser-ml/chat-context.js';
 import { rerankAndDiversify } from '../web_interface/static/js/browser-ml/retrieval-ranking.js';
 import { DEFAULT_CONFIG } from '../web_interface/static/js/config-manager.js';
 
@@ -21,7 +21,7 @@ function loadRAGModule(extra = {}) {
         performance: { now: () => 0 },
         localStorage: { getItem: () => null, setItem() {} },
         getModelConstraints: () => ({ contextWindow: 2048, temp: [0, 2], maxTokens: [1, 2048] }),
-        rerankAndDiversify, DEFAULT_CONFIG,
+        rerankAndDiversify, DEFAULT_CONFIG, INTERNAL_METADATA_KEYS,
         prebuiltAppConfig: { model_list: [] },
         hasModelInCache: async () => false,
         CreateWebWorkerMLCEngine: async () => { throw new Error('unused'); },
@@ -94,6 +94,7 @@ function loadBrowserRAG() {
             hasThinkMode: false
         }),
         rerankAndDiversify,
+        INTERNAL_METADATA_KEYS,
         // llm-rag.js imports its fallbacks from config-manager.js, so the VM
         // harness supplies the real DEFAULT_CONFIG rather than a stub.
         DEFAULT_CONFIG,

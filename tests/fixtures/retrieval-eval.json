@@ -1,0 +1,912 @@
+{
+ "license": "CC0-1.0",
+ "description": "Synthetic retrieval evaluation set for Vectoria: the multilingual fixture plus non-Latin scripts, look-alike identifiers, a long report that is chunked, paraphrases, cross-lingual and misspelled queries, near-duplicates, distractors and absent answers. Each query lists the document keys that answer it.",
+ "documents": [
+  {
+   "key": "en-policy",
+   "category": "fixture",
+   "year": 2027,
+   "lang": "en",
+   "text": "Policy PX-204 takes effect on 17 March 2027. Requests require approval from the records team."
+  },
+  {
+   "key": "en-conflict",
+   "category": "fixture",
+   "year": 2027,
+   "lang": "en",
+   "text": "An obsolete draft says policy PX-204 begins on 10 March 2027."
+  },
+  {
+   "key": "da-notes",
+   "category": "fixture",
+   "year": 2027,
+   "lang": "da",
+   "text": "Projekt Fjord afleverer den endelige rapport den 12. oktober. Kontaktpersonen er Line Sørensen."
+  },
+  {
+   "key": "da-duplicate",
+   "category": "fixture",
+   "year": 2027,
+   "lang": "da",
+   "text": "Den endelige rapport for Projekt Fjord skal afleveres den 12. oktober."
+  },
+  {
+   "key": "de-support",
+   "category": "fixture",
+   "year": 2027,
+   "lang": "de",
+   "text": "Für Ticket DE-77 wurde der Zugriff am 4. Mai wiederhergestellt. Ursache war ein abgelaufenes Zertifikat."
+  },
+  {
+   "key": "fr-research",
+   "category": "fixture",
+   "year": 2027,
+   "lang": "fr",
+   "text": "L’étude Rivage observe une baisse de 18 % du temps de réponse après la deuxième intervention."
+  },
+  {
+   "key": "es-record",
+   "category": "fixture",
+   "year": 2027,
+   "lang": "es",
+   "text": "El expediente ES-410 fue archivado el 22 de junio por el equipo de cumplimiento."
+  },
+  {
+   "key": "zh-notes",
+   "category": "fixture",
+   "year": 2027,
+   "lang": "zh",
+   "text": "青云项目的复审会议安排在2027年9月8日，负责人是李明。"
+  },
+  {
+   "key": "noise-weather",
+   "category": "fixture",
+   "year": 2027,
+   "lang": "en",
+   "text": "The garden notes describe mild weather and routine maintenance during spring."
+  },
+  {
+   "key": "noise-budget",
+   "category": "fixture",
+   "year": 2027,
+   "lang": "de",
+   "text": "Die Budgetübersicht enthält allgemeine Reisekosten, aber keine Support-Tickets."
+  },
+  {
+   "key": "ru-sales",
+   "category": "sales",
+   "year": 2026,
+   "lang": "ru",
+   "text": "Отчёт о продажах за третий квартал опубликован в понедельник. Выручка выросла на 14 процентов."
+  },
+  {
+   "key": "ru-hr",
+   "category": "hr",
+   "year": 2026,
+   "lang": "ru",
+   "text": "Отдел кадров объявил новую программу обучения для инженеров с первого марта."
+  },
+  {
+   "key": "ar-water",
+   "category": "infra",
+   "year": 2026,
+   "lang": "ar",
+   "text": "أعلنت البلدية عن مشروع جديد لتحلية المياه في المدينة الساحلية بتكلفة مليوني دولار."
+  },
+  {
+   "key": "ja-train",
+   "category": "transport",
+   "year": 2026,
+   "lang": "ja",
+   "text": "新しい高速鉄道は大阪と福岡を二時間で結び、来年の春に開業する予定です。"
+  },
+  {
+   "key": "el-museum",
+   "category": "culture",
+   "year": 2026,
+   "lang": "el",
+   "text": "Το μουσείο της πόλης θα ανοίξει μια νέα έκθεση για την αρχαία ναυτιλία τον Οκτώβριο."
+  },
+  {
+   "key": "zh-budget",
+   "category": "finance",
+   "year": 2026,
+   "lang": "zh",
+   "text": "公司董事会批准了明年的研发预算，总额为三千万元。"
+  },
+  {
+   "key": "inv-7710",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7710 from Acme Tools covers printer toner. Amount 120 EUR, paid on 1 May 2026."
+  },
+  {
+   "key": "inv-7711",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7711 from Nordlys Print covers conference catering. Amount 157 EUR, paid on 2 May 2026."
+  },
+  {
+   "key": "inv-7712",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7712 from Bluefin Logistics covers cloud licences. Amount 194 EUR, paid on 3 May 2026."
+  },
+  {
+   "key": "inv-7713",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7713 from Harbor Office Supply covers network cables. Amount 231 EUR, paid on 4 May 2026."
+  },
+  {
+   "key": "inv-7714",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7714 from Kestrel IT covers laptop repairs. Amount 268 EUR, paid on 5 May 2026."
+  },
+  {
+   "key": "inv-7715",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7715 from Lumen Catering covers office chairs. Amount 305 EUR, paid on 6 May 2026."
+  },
+  {
+   "key": "inv-7716",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7716 from Granite Legal covers courier service. Amount 342 EUR, paid on 7 May 2026."
+  },
+  {
+   "key": "inv-7717",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7717 from Polar Freight covers shipping pallets. Amount 379 EUR, paid on 8 May 2026."
+  },
+  {
+   "key": "inv-7718",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7718 from Sable Cleaning covers legal review. Amount 416 EUR, paid on 9 May 2026."
+  },
+  {
+   "key": "inv-7719",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7719 from Tern Software covers window cleaning. Amount 453 EUR, paid on 10 May 2026."
+  },
+  {
+   "key": "inv-7720",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7720 from Acme Tools covers printer toner. Amount 490 EUR, paid on 11 May 2026."
+  },
+  {
+   "key": "inv-7721",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7721 from Nordlys Print covers conference catering. Amount 527 EUR, paid on 12 May 2026."
+  },
+  {
+   "key": "inv-7722",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7722 from Bluefin Logistics covers cloud licences. Amount 564 EUR, paid on 13 May 2026."
+  },
+  {
+   "key": "inv-7723",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7723 from Harbor Office Supply covers network cables. Amount 601 EUR, paid on 14 May 2026."
+  },
+  {
+   "key": "inv-7724",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7724 from Kestrel IT covers laptop repairs. Amount 638 EUR, paid on 15 May 2026."
+  },
+  {
+   "key": "inv-7725",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7725 from Lumen Catering covers office chairs. Amount 675 EUR, paid on 16 May 2026."
+  },
+  {
+   "key": "inv-7726",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7726 from Granite Legal covers courier service. Amount 712 EUR, paid on 17 May 2026."
+  },
+  {
+   "key": "inv-7727",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7727 from Polar Freight covers shipping pallets. Amount 749 EUR, paid on 18 May 2026."
+  },
+  {
+   "key": "inv-7728",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7728 from Sable Cleaning covers legal review. Amount 786 EUR, paid on 19 May 2026."
+  },
+  {
+   "key": "inv-7729",
+   "category": "invoices",
+   "year": 2026,
+   "lang": "en",
+   "text": "Invoice INV-7729 from Tern Software covers window cleaning. Amount 823 EUR, paid on 20 May 2026."
+  },
+  {
+   "key": "long-report",
+   "category": "reports",
+   "year": 2026,
+   "lang": "en",
+   "text": "Section 1 reviews ferry timetables. The committee discussed ferry timetables with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed ferry timetables with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed ferry timetables with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed ferry timetables with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed ferry timetables with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. Section 2 reviews street lighting. The committee discussed street lighting with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed street lighting with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed street lighting with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed street lighting with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed street lighting with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. Section 3 reviews school canteens. The committee discussed school canteens with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed school canteens with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed school canteens with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed school canteens with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed school canteens with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. Section 4 reviews library hours. The committee discussed library hours with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed library hours with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed library hours with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed library hours with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed library hours with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. Section 5 reviews parking permits. The committee discussed parking permits with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed parking permits with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed parking permits with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed parking permits with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed parking permits with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. Section 6 reviews waste collection. The committee discussed waste collection with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed waste collection with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed waste collection with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed waste collection with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed waste collection with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. Section 7 reviews park maintenance. The committee discussed park maintenance with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed park maintenance with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed park maintenance with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed park maintenance with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed park maintenance with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. Section 8 reviews bus shelters. The committee discussed bus shelters with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed bus shelters with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed bus shelters with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed bus shelters with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed bus shelters with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. Section 9 reviews harbour dredging. The committee discussed harbour dredging with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed harbour dredging with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed harbour dredging with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed harbour dredging with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed harbour dredging with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The Harbor Line retrofit budget was approved at 4.2 million kroner on 14 November, with work starting in February. Section 10 reviews snow clearing. The committee discussed snow clearing with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed snow clearing with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed snow clearing with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed snow clearing with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed snow clearing with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. Section 11 reviews sports halls. The committee discussed sports halls with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed sports halls with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed sports halls with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed sports halls with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed sports halls with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. Section 12 reviews public toilets. The committee discussed public toilets with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed public toilets with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed public toilets with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed public toilets with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed public toilets with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. Section 13 reviews tree planting. The committee discussed tree planting with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed tree planting with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed tree planting with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed tree planting with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed tree planting with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. Section 14 reviews noise complaints. The committee discussed noise complaints with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed noise complaints with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed noise complaints with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed noise complaints with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed noise complaints with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. Section 15 reviews cycle racks. The committee discussed cycle racks with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed cycle racks with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed cycle racks with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed cycle racks with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting. The committee discussed cycle racks with residents, noted routine issues, and agreed to revisit the item at the next quarterly meeting."
+  },
+  {
+   "key": "sem-bike",
+   "category": "transport",
+   "year": 2025,
+   "lang": "en",
+   "text": "The municipal council approved funding for new bicycle lanes along the river in its June session."
+  },
+  {
+   "key": "sem-heat",
+   "category": "energy",
+   "year": 2025,
+   "lang": "en",
+   "text": "Residents can apply for a grant to replace old oil boilers with heat pumps until the end of the year."
+  },
+  {
+   "key": "sem-vet",
+   "category": "health",
+   "year": 2025,
+   "lang": "en",
+   "text": "The animal clinic on Mill Street now offers evening appointments for cats and dogs."
+  },
+  {
+   "key": "dup-0",
+   "category": "audits",
+   "year": 2026,
+   "lang": "en",
+   "text": "The quarterly safety audit found no critical issues at the Aarhus warehouse."
+  },
+  {
+   "key": "dup-1",
+   "category": "audits",
+   "year": 2026,
+   "lang": "en",
+   "text": "The quarterly safety audit found no critical issues at the Aarhus warehouse in 2026."
+  },
+  {
+   "key": "dup-2",
+   "category": "audits",
+   "year": 2026,
+   "lang": "en",
+   "text": "Quarterly safety audit: no critical issues found at the Aarhus warehouse."
+  },
+  {
+   "key": "audit-odense",
+   "category": "audits",
+   "year": 2026,
+   "lang": "en",
+   "text": "The quarterly safety audit at the Odense depot found two fire exits blocked by pallets."
+  },
+  {
+   "key": "fill-0",
+   "category": "weather",
+   "year": 2024,
+   "lang": "en",
+   "text": "A cold front brings rain and strong winds to the coast this weekend. Note 0: residents shared opinions in the weather column of the weekly newsletter."
+  },
+  {
+   "key": "fill-1",
+   "category": "cooking",
+   "year": 2025,
+   "lang": "en",
+   "text": "Slow-roasted tomatoes with garlic make a simple pasta sauce. Note 1: residents shared opinions in the cooking column of the weekly newsletter."
+  },
+  {
+   "key": "fill-2",
+   "category": "sports",
+   "year": 2026,
+   "lang": "en",
+   "text": "The local handball team won its third match of the season. Note 2: residents shared opinions in the sports column of the weekly newsletter."
+  },
+  {
+   "key": "fill-3",
+   "category": "tech",
+   "year": 2024,
+   "lang": "en",
+   "text": "The new phone update improves battery life and camera speed. Note 3: residents shared opinions in the tech column of the weekly newsletter."
+  },
+  {
+   "key": "fill-4",
+   "category": "garden",
+   "year": 2025,
+   "lang": "en",
+   "text": "Prune apple trees in late winter before the buds open. Note 4: residents shared opinions in the garden column of the weekly newsletter."
+  },
+  {
+   "key": "fill-5",
+   "category": "travel",
+   "year": 2026,
+   "lang": "en",
+   "text": "Night trains to Berlin are popular again with families. Note 5: residents shared opinions in the travel column of the weekly newsletter."
+  },
+  {
+   "key": "fill-6",
+   "category": "music",
+   "year": 2024,
+   "lang": "en",
+   "text": "The jazz festival announced a lineup of Nordic trios. Note 6: residents shared opinions in the music column of the weekly newsletter."
+  },
+  {
+   "key": "fill-7",
+   "category": "health",
+   "year": 2025,
+   "lang": "en",
+   "text": "Regular walks lower stress and improve sleep quality. Note 7: residents shared opinions in the health column of the weekly newsletter."
+  },
+  {
+   "key": "fill-8",
+   "category": "weather",
+   "year": 2026,
+   "lang": "en",
+   "text": "A cold front brings rain and strong winds to the coast this weekend. Note 8: residents shared opinions in the weather column of the weekly newsletter."
+  },
+  {
+   "key": "fill-9",
+   "category": "cooking",
+   "year": 2024,
+   "lang": "en",
+   "text": "Slow-roasted tomatoes with garlic make a simple pasta sauce. Note 9: residents shared opinions in the cooking column of the weekly newsletter."
+  },
+  {
+   "key": "fill-10",
+   "category": "sports",
+   "year": 2025,
+   "lang": "en",
+   "text": "The local handball team won its third match of the season. Note 10: residents shared opinions in the sports column of the weekly newsletter."
+  },
+  {
+   "key": "fill-11",
+   "category": "tech",
+   "year": 2026,
+   "lang": "en",
+   "text": "The new phone update improves battery life and camera speed. Note 11: residents shared opinions in the tech column of the weekly newsletter."
+  },
+  {
+   "key": "fill-12",
+   "category": "garden",
+   "year": 2024,
+   "lang": "en",
+   "text": "Prune apple trees in late winter before the buds open. Note 12: residents shared opinions in the garden column of the weekly newsletter."
+  },
+  {
+   "key": "fill-13",
+   "category": "travel",
+   "year": 2025,
+   "lang": "en",
+   "text": "Night trains to Berlin are popular again with families. Note 13: residents shared opinions in the travel column of the weekly newsletter."
+  },
+  {
+   "key": "fill-14",
+   "category": "music",
+   "year": 2026,
+   "lang": "en",
+   "text": "The jazz festival announced a lineup of Nordic trios. Note 14: residents shared opinions in the music column of the weekly newsletter."
+  },
+  {
+   "key": "fill-15",
+   "category": "health",
+   "year": 2024,
+   "lang": "en",
+   "text": "Regular walks lower stress and improve sleep quality. Note 15: residents shared opinions in the health column of the weekly newsletter."
+  },
+  {
+   "key": "fill-16",
+   "category": "weather",
+   "year": 2025,
+   "lang": "en",
+   "text": "A cold front brings rain and strong winds to the coast this weekend. Note 16: residents shared opinions in the weather column of the weekly newsletter."
+  },
+  {
+   "key": "fill-17",
+   "category": "cooking",
+   "year": 2026,
+   "lang": "en",
+   "text": "Slow-roasted tomatoes with garlic make a simple pasta sauce. Note 17: residents shared opinions in the cooking column of the weekly newsletter."
+  },
+  {
+   "key": "fill-18",
+   "category": "sports",
+   "year": 2024,
+   "lang": "en",
+   "text": "The local handball team won its third match of the season. Note 18: residents shared opinions in the sports column of the weekly newsletter."
+  },
+  {
+   "key": "fill-19",
+   "category": "tech",
+   "year": 2025,
+   "lang": "en",
+   "text": "The new phone update improves battery life and camera speed. Note 19: residents shared opinions in the tech column of the weekly newsletter."
+  },
+  {
+   "key": "fill-20",
+   "category": "garden",
+   "year": 2026,
+   "lang": "en",
+   "text": "Prune apple trees in late winter before the buds open. Note 20: residents shared opinions in the garden column of the weekly newsletter."
+  },
+  {
+   "key": "fill-21",
+   "category": "travel",
+   "year": 2024,
+   "lang": "en",
+   "text": "Night trains to Berlin are popular again with families. Note 21: residents shared opinions in the travel column of the weekly newsletter."
+  },
+  {
+   "key": "fill-22",
+   "category": "music",
+   "year": 2025,
+   "lang": "en",
+   "text": "The jazz festival announced a lineup of Nordic trios. Note 22: residents shared opinions in the music column of the weekly newsletter."
+  },
+  {
+   "key": "fill-23",
+   "category": "health",
+   "year": 2026,
+   "lang": "en",
+   "text": "Regular walks lower stress and improve sleep quality. Note 23: residents shared opinions in the health column of the weekly newsletter."
+  },
+  {
+   "key": "fill-24",
+   "category": "weather",
+   "year": 2024,
+   "lang": "en",
+   "text": "A cold front brings rain and strong winds to the coast this weekend. Note 24: residents shared opinions in the weather column of the weekly newsletter."
+  },
+  {
+   "key": "fill-25",
+   "category": "cooking",
+   "year": 2025,
+   "lang": "en",
+   "text": "Slow-roasted tomatoes with garlic make a simple pasta sauce. Note 25: residents shared opinions in the cooking column of the weekly newsletter."
+  },
+  {
+   "key": "fill-26",
+   "category": "sports",
+   "year": 2026,
+   "lang": "en",
+   "text": "The local handball team won its third match of the season. Note 26: residents shared opinions in the sports column of the weekly newsletter."
+  },
+  {
+   "key": "fill-27",
+   "category": "tech",
+   "year": 2024,
+   "lang": "en",
+   "text": "The new phone update improves battery life and camera speed. Note 27: residents shared opinions in the tech column of the weekly newsletter."
+  },
+  {
+   "key": "fill-28",
+   "category": "garden",
+   "year": 2025,
+   "lang": "en",
+   "text": "Prune apple trees in late winter before the buds open. Note 28: residents shared opinions in the garden column of the weekly newsletter."
+  },
+  {
+   "key": "fill-29",
+   "category": "travel",
+   "year": 2026,
+   "lang": "en",
+   "text": "Night trains to Berlin are popular again with families. Note 29: residents shared opinions in the travel column of the weekly newsletter."
+  },
+  {
+   "key": "fill-30",
+   "category": "music",
+   "year": 2024,
+   "lang": "en",
+   "text": "The jazz festival announced a lineup of Nordic trios. Note 30: residents shared opinions in the music column of the weekly newsletter."
+  },
+  {
+   "key": "fill-31",
+   "category": "health",
+   "year": 2025,
+   "lang": "en",
+   "text": "Regular walks lower stress and improve sleep quality. Note 31: residents shared opinions in the health column of the weekly newsletter."
+  },
+  {
+   "key": "fill-32",
+   "category": "weather",
+   "year": 2026,
+   "lang": "en",
+   "text": "A cold front brings rain and strong winds to the coast this weekend. Note 32: residents shared opinions in the weather column of the weekly newsletter."
+  },
+  {
+   "key": "fill-33",
+   "category": "cooking",
+   "year": 2024,
+   "lang": "en",
+   "text": "Slow-roasted tomatoes with garlic make a simple pasta sauce. Note 33: residents shared opinions in the cooking column of the weekly newsletter."
+  },
+  {
+   "key": "fill-34",
+   "category": "sports",
+   "year": 2025,
+   "lang": "en",
+   "text": "The local handball team won its third match of the season. Note 34: residents shared opinions in the sports column of the weekly newsletter."
+  },
+  {
+   "key": "fill-35",
+   "category": "tech",
+   "year": 2026,
+   "lang": "en",
+   "text": "The new phone update improves battery life and camera speed. Note 35: residents shared opinions in the tech column of the weekly newsletter."
+  },
+  {
+   "key": "fill-36",
+   "category": "garden",
+   "year": 2024,
+   "lang": "en",
+   "text": "Prune apple trees in late winter before the buds open. Note 36: residents shared opinions in the garden column of the weekly newsletter."
+  },
+  {
+   "key": "fill-37",
+   "category": "travel",
+   "year": 2025,
+   "lang": "en",
+   "text": "Night trains to Berlin are popular again with families. Note 37: residents shared opinions in the travel column of the weekly newsletter."
+  },
+  {
+   "key": "fill-38",
+   "category": "music",
+   "year": 2026,
+   "lang": "en",
+   "text": "The jazz festival announced a lineup of Nordic trios. Note 38: residents shared opinions in the music column of the weekly newsletter."
+  },
+  {
+   "key": "fill-39",
+   "category": "health",
+   "year": 2024,
+   "lang": "en",
+   "text": "Regular walks lower stress and improve sleep quality. Note 39: residents shared opinions in the health column of the weekly newsletter."
+  },
+  {
+   "key": "fill-40",
+   "category": "weather",
+   "year": 2025,
+   "lang": "en",
+   "text": "A cold front brings rain and strong winds to the coast this weekend. Note 40: residents shared opinions in the weather column of the weekly newsletter."
+  },
+  {
+   "key": "fill-41",
+   "category": "cooking",
+   "year": 2026,
+   "lang": "en",
+   "text": "Slow-roasted tomatoes with garlic make a simple pasta sauce. Note 41: residents shared opinions in the cooking column of the weekly newsletter."
+  },
+  {
+   "key": "fill-42",
+   "category": "sports",
+   "year": 2024,
+   "lang": "en",
+   "text": "The local handball team won its third match of the season. Note 42: residents shared opinions in the sports column of the weekly newsletter."
+  },
+  {
+   "key": "fill-43",
+   "category": "tech",
+   "year": 2025,
+   "lang": "en",
+   "text": "The new phone update improves battery life and camera speed. Note 43: residents shared opinions in the tech column of the weekly newsletter."
+  },
+  {
+   "key": "fill-44",
+   "category": "garden",
+   "year": 2026,
+   "lang": "en",
+   "text": "Prune apple trees in late winter before the buds open. Note 44: residents shared opinions in the garden column of the weekly newsletter."
+  },
+  {
+   "key": "fill-45",
+   "category": "travel",
+   "year": 2024,
+   "lang": "en",
+   "text": "Night trains to Berlin are popular again with families. Note 45: residents shared opinions in the travel column of the weekly newsletter."
+  },
+  {
+   "key": "fill-46",
+   "category": "music",
+   "year": 2025,
+   "lang": "en",
+   "text": "The jazz festival announced a lineup of Nordic trios. Note 46: residents shared opinions in the music column of the weekly newsletter."
+  },
+  {
+   "key": "fill-47",
+   "category": "health",
+   "year": 2026,
+   "lang": "en",
+   "text": "Regular walks lower stress and improve sleep quality. Note 47: residents shared opinions in the health column of the weekly newsletter."
+  }
+ ],
+ "queries": [
+  {
+   "id": "q-en",
+   "text": "When does PX-204 take effect?",
+   "relevant": [
+    "en-policy"
+   ],
+   "kind": "fixture",
+   "lang": "en",
+   "conflicting": [
+    "en-conflict"
+   ]
+  },
+  {
+   "id": "q-da",
+   "text": "Hvornår afleveres rapporten for Projekt Fjord?",
+   "relevant": [
+    "da-notes",
+    "da-duplicate"
+   ],
+   "kind": "fixture",
+   "lang": "da",
+   "conflicting": []
+  },
+  {
+   "id": "q-de",
+   "text": "Warum fiel der Zugriff bei DE-77 aus?",
+   "relevant": [
+    "de-support"
+   ],
+   "kind": "fixture",
+   "lang": "de",
+   "conflicting": []
+  },
+  {
+   "id": "q-fr",
+   "text": "Quelle baisse du temps de réponse rapporte l’étude Rivage ?",
+   "relevant": [
+    "fr-research"
+   ],
+   "kind": "fixture",
+   "lang": "fr",
+   "conflicting": []
+  },
+  {
+   "id": "q-es",
+   "text": "¿Cuándo se archivó el expediente ES-410?",
+   "relevant": [
+    "es-record"
+   ],
+   "kind": "fixture",
+   "lang": "es",
+   "conflicting": []
+  },
+  {
+   "id": "q-zh",
+   "text": "青云项目的复审会议是什么时候？",
+   "relevant": [
+    "zh-notes"
+   ],
+   "kind": "fixture",
+   "lang": "zh",
+   "conflicting": []
+  },
+  {
+   "id": "q-absent",
+   "text": "What is the annual revenue of Project Fjord?",
+   "relevant": [],
+   "kind": "fixture",
+   "lang": "en",
+   "conflicting": []
+  },
+  {
+   "id": "q-ru",
+   "text": "На сколько процентов выросла выручка в третьем квартале?",
+   "relevant": [
+    "ru-sales"
+   ],
+   "kind": "non-latin",
+   "lang": "ru"
+  },
+  {
+   "id": "q-ru-kw",
+   "text": "обучения инженеров",
+   "relevant": [
+    "ru-hr"
+   ],
+   "kind": "non-latin-keyword",
+   "lang": "ru"
+  },
+  {
+   "id": "q-ar",
+   "text": "ما هي تكلفة مشروع تحلية المياه؟",
+   "relevant": [
+    "ar-water"
+   ],
+   "kind": "non-latin",
+   "lang": "ar"
+  },
+  {
+   "id": "q-ja",
+   "text": "大阪と福岡を結ぶ高速鉄道はいつ開業しますか？",
+   "relevant": [
+    "ja-train"
+   ],
+   "kind": "non-latin",
+   "lang": "ja"
+  },
+  {
+   "id": "q-el",
+   "text": "Πότε ανοίγει η έκθεση για την αρχαία ναυτιλία;",
+   "relevant": [
+    "el-museum"
+   ],
+   "kind": "non-latin",
+   "lang": "el"
+  },
+  {
+   "id": "q-zh-kw",
+   "text": "研发预算",
+   "relevant": [
+    "zh-budget"
+   ],
+   "kind": "non-latin-keyword",
+   "lang": "zh"
+  },
+  {
+   "id": "q-inv-a",
+   "text": "Which vendor issued invoice INV-7718?",
+   "relevant": [
+    "inv-7718"
+   ],
+   "kind": "exact-code",
+   "lang": "en"
+  },
+  {
+   "id": "q-inv-b",
+   "text": "INV-7725",
+   "relevant": [
+    "inv-7725"
+   ],
+   "kind": "exact-code",
+   "lang": "en"
+  },
+  {
+   "id": "q-inv-c",
+   "text": "How much was invoice INV-7713 and when was it paid?",
+   "relevant": [
+    "inv-7713"
+   ],
+   "kind": "exact-code",
+   "lang": "en"
+  },
+  {
+   "id": "q-long",
+   "text": "How much was the Harbor Line retrofit budget?",
+   "relevant": [
+    "long-report"
+   ],
+   "kind": "long-doc",
+   "lang": "en"
+  },
+  {
+   "id": "q-long-sem",
+   "text": "When does the work on the harbour retrofit begin?",
+   "relevant": [
+    "long-report"
+   ],
+   "kind": "long-doc",
+   "lang": "en"
+  },
+  {
+   "id": "q-sem-bike",
+   "text": "When did the city decide to pay for cycling paths?",
+   "relevant": [
+    "sem-bike"
+   ],
+   "kind": "paraphrase",
+   "lang": "en"
+  },
+  {
+   "id": "q-sem-heat",
+   "text": "Is there financial support for swapping my furnace?",
+   "relevant": [
+    "sem-heat"
+   ],
+   "kind": "paraphrase",
+   "lang": "en"
+  },
+  {
+   "id": "q-sem-vet",
+   "text": "Where can I take my pet to the doctor after work?",
+   "relevant": [
+    "sem-vet"
+   ],
+   "kind": "paraphrase",
+   "lang": "en"
+  },
+  {
+   "id": "q-x-da",
+   "text": "When is the final report for Project Fjord due?",
+   "relevant": [
+    "da-notes",
+    "da-duplicate"
+   ],
+   "kind": "cross-lingual",
+   "lang": "en"
+  },
+  {
+   "id": "q-x-de",
+   "text": "Why did access fail for ticket DE-77?",
+   "relevant": [
+    "de-support"
+   ],
+   "kind": "cross-lingual",
+   "lang": "en"
+  },
+  {
+   "id": "q-typo",
+   "text": "Wen does PX-204 tak efect?",
+   "relevant": [
+    "en-policy"
+   ],
+   "kind": "typo",
+   "lang": "en"
+  },
+  {
+   "id": "q-typo2",
+   "text": "evening apointments for cats",
+   "relevant": [
+    "sem-vet"
+   ],
+   "kind": "typo",
+   "lang": "en"
+  },
+  {
+   "id": "q-dup",
+   "text": "What did the quarterly safety audits find?",
+   "relevant": [
+    "dup-0",
+    "dup-1",
+    "dup-2",
+    "audit-odense"
+   ],
+   "kind": "diversity",
+   "lang": "en"
+  },
+  {
+   "id": "q-absent-2",
+   "text": "What is the CEO salary at Kestrel IT?",
+   "relevant": [],
+   "kind": "absent",
+   "lang": "en"
+  },
+  {
+   "id": "q-absent-3",
+   "text": "How many penguins live in the zoo?",
+   "relevant": [],
+   "kind": "absent",
+   "lang": "en"
+  }
+ ]
+}

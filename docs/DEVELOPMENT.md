@@ -84,3 +84,7 @@ node scripts/audit-models.js --write   # update the catalog in place
 ```
 
 The script reads the pinned build's `prebuiltAppConfig` and each model's files on Hugging Face, so it needs network access.
+
+## Retrieval evaluation
+
+`tests/fixtures/retrieval-eval.json` is a synthetic, CC0 evaluation set: 92 documents and 28 queries with the documents that answer them. It covers six non-Latin scripts, look-alike invoice codes, a long report that is split into chunks, paraphrases, cross-lingual and misspelled questions, near-duplicates and questions with no answer. `tests/retrieval-multilingual.test.js` runs the keyword half of retrieval over it on every `npm test`. To measure the full pipeline with real embeddings, upload the documents as a CSV (text column `text`) and run the queries through `pipeline.rag.retrieveContext` from the browser console.

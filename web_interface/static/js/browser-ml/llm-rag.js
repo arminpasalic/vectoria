@@ -8,7 +8,7 @@ import { getModelConstraints } from "../model-constraints.js";
 // Defaults are owned by config-manager.js. Never re-declare them here: this
 // file previously kept its own copies, which silently drifted out of sync.
 import { DEFAULT_CONFIG } from "../config-manager.js";
-import { sanitizeCitationBounds } from "./chat-context.js";
+import { INTERNAL_METADATA_KEYS, sanitizeCitationBounds } from "./chat-context.js";
 import { rerankAndDiversify } from "./retrieval-ranking.js";
 
 /**
@@ -1402,7 +1402,7 @@ ${question}`;
             if (includeMetadata && result.metadata) {
                 // Filter metadata fields if specific fields are requested
                 let metadataEntries = Object.entries(result.metadata)
-                    .filter(([key]) => key !== 'text');
+                    .filter(([key]) => !INTERNAL_METADATA_KEYS.has(key));
 
                 if (metadataFields && Array.isArray(metadataFields) && metadataFields.length > 0) {
                     // Only include requested metadata fields
@@ -1591,7 +1591,7 @@ ${question}`;
             // Add document-level metadata once (from first chunk)
             if (includeMetadata && group.chunks[0].metadata) {
                 let metadataEntries = Object.entries(group.chunks[0].metadata)
-                    .filter(([key]) => !key.startsWith('chunk_') && key !== 'parent_id' && key !== 'text');
+                    .filter(([key]) => !key.startsWith('chunk_') && !INTERNAL_METADATA_KEYS.has(key));
 
                 if (metadataFields && Array.isArray(metadataFields) && metadataFields.length > 0) {
                     metadataEntries = metadataEntries.filter(([key]) => metadataFields.includes(key));

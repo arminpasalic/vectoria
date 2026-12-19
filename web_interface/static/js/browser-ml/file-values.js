@@ -42,6 +42,8 @@ export function formatSheetDate(date) {
 // replace the shown text, or be overwritten by the cluster assignment.
 const RESERVED_FIELD_NAMES = new Set([
     'x', 'y', 'index', 'text', 'metadata', 'doc_id', 'chunk_id', 'color',
+    // Chunks carry these; a column with the same name would lose its values
+    'parent_id', 'chunk_index', 'chunk_position', 'chunk_chars',
     'cluster', 'cluster_label', 'cluster_name', 'cluster_color', 'cluster_probability',
     'cluster_keywords', 'cluster_keyword_scores', 'cluster_keywords_viz'
 ]);
