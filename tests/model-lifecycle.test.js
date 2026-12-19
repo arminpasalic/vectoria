@@ -190,7 +190,7 @@ test('the WebLLM 0.2.89 models are in the catalog with their measured sizes', as
 test('the catalog header names the pinned web-llm build and the audit script', async () => {
     const catalog = await readFile(new URL('../web_interface/static/js/model-constraints.js', import.meta.url), 'utf8');
     const pinned = rag.match(/@mlc-ai\/web-llm@(\d+\.\d+\.\d+)\//)[1];
-    assert.match(catalog.slice(0, 900), new RegExp(`@mlc-ai/web-llm ${pinned.replace(/\./g, '\\.')}'s prebuiltAppConfig`));
+    assert.ok(catalog.slice(0, 900).includes(`@mlc-ai/web-llm ${pinned}'s prebuiltAppConfig`));
     assert.match(catalog.slice(0, 900), /scripts\/audit-models\.js/);
     const script = await readFile(new URL('../scripts/audit-models.js', import.meta.url), 'utf8');
     assert.match(script, /x-linked-size/);
