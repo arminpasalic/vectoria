@@ -89,7 +89,7 @@ To wipe everything, go to **Settings → General → Clear all data**, or clear 
 
 ### Saving and moving datasets
 
-Nothing is stored on a server. Every dataset you process is saved in your browser, with its map, clusters and Ask conversations, and you can reopen it from **Recent datasets** on the start screen.
+Your datasets and models are saved on your own computer, in the browser's storage, so they're still there next time. Every dataset you process is saved with its map, clusters and Ask conversations, and you can reopen it from **Recent datasets** on the start screen. None of it is uploaded to a server.
 
 Saved datasets only exist in the browser that made them: another browser, another device or a private window won't see them, and clearing the site data deletes them. To keep a backup or move a dataset, use **Dataset actions → Export full dataset**, then load the `.vectoria.json` file with **Import** on the start screen.
 
