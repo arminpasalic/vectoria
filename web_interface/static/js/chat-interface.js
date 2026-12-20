@@ -5,14 +5,14 @@
  * using the existing one-shot tools and render their conversation themselves.
  */
 
-import { pipeline } from './browser-ml/index.js';
-import { createChatMessage, createEmptyConversation } from './browser-ml/chat-store.js';
+import { pipeline } from './browser-ml/index.js?v=2026-12-20-8484561';
+import { createChatMessage, createEmptyConversation } from './browser-ml/chat-store.js?v=2026-12-20-8484561';
 import {
     FALLBACK_SUGGESTIONS,
     buildSuggestionPrompt,
     parseSuggestionResponse,
     sampleDocumentsForSuggestions
-} from './browser-ml/suggested-questions.js';
+} from './browser-ml/suggested-questions.js?v=2026-12-20-8484561';
 import {
     applyChatContextCutoff,
     captureChatScope,
@@ -22,7 +22,7 @@ import {
     restoreChatScope,
     routeChatTurn,
     tokenizeCitations
-} from './browser-ml/chat-context.js';
+} from './browser-ml/chat-context.js?v=2026-12-20-8484561';
 
 const state = {
     initialized: false,

@@ -7,7 +7,7 @@
  * - No fake HNSW flags. Exact search is optimized; ANN can be plugged later without breaking API.
  */
 
-import { searchTokens } from './search-tokens.js';
+import { searchTokens } from './search-tokens.js?v=2026-12-20-8484561';
 
 //////////////////////////
 // Utility: base64 <-> ArrayBuffer

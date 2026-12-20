@@ -4,12 +4,12 @@
  */
 
 import { CreateWebWorkerMLCEngine, hasModelInCache, prebuiltAppConfig } from "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm";
-import { getModelConstraints } from "../model-constraints.js";
+import { getModelConstraints } from "../model-constraints.js?v=2026-12-20-8484561";
 // Defaults are owned by config-manager.js. Never re-declare them here: this
 // file previously kept its own copies, which silently drifted out of sync.
-import { DEFAULT_CONFIG } from "../config-manager.js";
-import { INTERNAL_METADATA_KEYS, buildEvidenceContext, fillPromptTemplate, sanitizeCitationBounds } from "./chat-context.js";
-import { rerankAndDiversify } from "./retrieval-ranking.js";
+import { DEFAULT_CONFIG } from "../config-manager.js?v=2026-12-20-8484561";
+import { INTERNAL_METADATA_KEYS, buildEvidenceContext, fillPromptTemplate, sanitizeCitationBounds } from "./chat-context.js?v=2026-12-20-8484561";
+import { rerankAndDiversify } from "./retrieval-ranking.js?v=2026-12-20-8484561";
 
 /**
  * WebLLM reports a weight shard that could not be fetched as
@@ -707,7 +707,7 @@ export class BrowserRAG {
                 this.worker = null;
             }
 
-            this.worker = new Worker(new URL('./llm-worker.js', import.meta.url), {
+            this.worker = new Worker(new URL('./llm-worker.js?v=2026-12-20-8484561', import.meta.url), {
                 type: 'module'
             });
 

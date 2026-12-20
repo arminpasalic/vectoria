@@ -1,6 +1,6 @@
 /** Pure post-fusion coverage scoring and diversity selection. */
 
-import { isUnspacedScript, searchTokens } from './search-tokens.js';
+import { isUnspacedScript, searchTokens } from './search-tokens.js?v=2026-12-20-8484561';
 
 function normalize(value) {
     return String(value ?? '').normalize('NFKC').toLocaleLowerCase().replace(/\s+/gu, ' ').trim();

@@ -89,3 +89,33 @@ test('downloaded models are protected from eviction, and an eviction is explaine
     // A cached language model keeps its flag when only the embeddings were removed
     assert.match(integration, /if \(missing\.includes\('llm'\)\) \{\n\s*try \{ localStorage\.removeItem\('vectoria_models_cached'\); \} catch \(_\) \{\}/);
 });
+
+test('every module URL changes with each build, so returning visitors never mix versions', async () => {
+    // Production serves /static/js as immutable for a year. A relative import
+    // without ?v= stays cached across deploys, next to new modules that
+    // import exports it doesn't have, and the app fails to start.
+    const { readdirSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const root = fileURLToPath(new URL('../web_interface/static/js/', import.meta.url));
+    const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory()
+        ? (['node_modules', 'src', 'target'].includes(entry.name) ? [] : walk(join(dir, entry.name)))
+        : entry.name.endsWith('.js') ? [join(dir, entry.name)] : []);
+    const specifier = /(\bfrom\s+|\bimport\(\s*|\bnew\s+URL\(\s*)(['"`])(\.{1,2}\/[^'"`]+?\.js[^'"`]*)\2/g;
+    const versions = new Set();
+    let count = 0;
+    for (const file of walk(root)) {
+        const source = await readFile(file, 'utf8');
+        for (const match of source.matchAll(specifier)) {
+            count++;
+            const version = match[3].match(/\?v=(\d{4}-\d{2}-\d{2}-[0-9a-z]+)$/)?.[1];
+            assert.ok(version, `${file.slice(root.length)} imports ${match[3]} without a build stamp`);
+            versions.add(version);
+        }
+    }
+    assert.ok(count > 40, 'the module graph was scanned');
+    const pageVersion = index.match(/\?v=(\d{4}-\d{2}-\d{2}-[0-9a-z]+)/)[1];
+    assert.deepEqual([...versions], [pageVersion], 'imports and index.html share one build stamp');
+    // Workers too: they are created from the same immutable directory
+    assert.match(await read('static/js/browser-ml/llm-rag.js'), /new URL\('\.\/llm-worker\.js\?v=/);
+});

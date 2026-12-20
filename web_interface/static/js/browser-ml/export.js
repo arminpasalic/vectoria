@@ -140,7 +140,7 @@ export class DataExporter {
             }));
 
             // Build chunk vector search (reusing buildChunkIndex logic)
-            const { BrowserVectorSearch } = await import('./vector-search.js');
+            const { BrowserVectorSearch } = await import('./vector-search.js?v=2026-12-20-8484561');
             const chunkVectorSearch = new BrowserVectorSearch(this.pipeline.embeddings.dimension);
             const chunkEmbeddings = chunks.map(c => c.embedding);
             const chunkIds = chunks.map(c => c.chunkId);
@@ -175,7 +175,7 @@ export class DataExporter {
 
             // Chunk BM25 (if chunks exist)
             if (jsonData.chunks && this.pipeline.currentDataset.embeddings.chunks) {
-                const { BM25Search } = await import('./vector-search.js');
+                const { BM25Search } = await import('./vector-search.js?v=2026-12-20-8484561');
                 const chunkBM25 = new BM25Search();
                 chunkBM25.buildIndex(this.pipeline.currentDataset.embeddings.chunks.map(c => ({
                     doc_id: c.chunkId,

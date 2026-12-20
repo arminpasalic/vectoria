@@ -4,19 +4,19 @@
  * Coordinates all browser ML modules and provides unified API
  */
 
-import { BrowserEmbeddings } from './embeddings.js';
-import { BrowserVectorSearch, BM25Search } from './vector-search.js';
-import { BrowserRAG } from './llm-rag.js';
-import { BrowserFileProcessor } from './file-processor.js';
-import { BrowserClustering, terminatePyodideWorker } from './clustering.js';
-import { BrowserStorage } from './storage.js';
-import { chunkDocuments } from './chunking/chonkieChunker.js';
-import { embedChunks, buildChunkIndex, groupChunksByParent } from './embedding/tier3ChunkEmbeddings.js';
-import { AnalysisService, cleanLabel } from './analysis.js';
-import { AnnotationsStore } from './annotations-store.js';
-import { MetricsRegistry } from './metrics-registry.js';
-import { SessionsStore, hashCanonical as _hashCanonical } from './sessions-store.js';
-import { ChatConversationStore } from './chat-store.js';
+import { BrowserEmbeddings } from './embeddings.js?v=2026-12-20-8484561';
+import { BrowserVectorSearch, BM25Search } from './vector-search.js?v=2026-12-20-8484561';
+import { BrowserRAG } from './llm-rag.js?v=2026-12-20-8484561';
+import { BrowserFileProcessor } from './file-processor.js?v=2026-12-20-8484561';
+import { BrowserClustering, terminatePyodideWorker } from './clustering.js?v=2026-12-20-8484561';
+import { BrowserStorage } from './storage.js?v=2026-12-20-8484561';
+import { chunkDocuments } from './chunking/chonkieChunker.js?v=2026-12-20-8484561';
+import { embedChunks, buildChunkIndex, groupChunksByParent } from './embedding/tier3ChunkEmbeddings.js?v=2026-12-20-8484561';
+import { AnalysisService, cleanLabel } from './analysis.js?v=2026-12-20-8484561';
+import { AnnotationsStore } from './annotations-store.js?v=2026-12-20-8484561';
+import { MetricsRegistry } from './metrics-registry.js?v=2026-12-20-8484561';
+import { SessionsStore, hashCanonical as _hashCanonical } from './sessions-store.js?v=2026-12-20-8484561';
+import { ChatConversationStore } from './chat-store.js?v=2026-12-20-8484561';
 import {
     buildDocumentHelperReply,
     buildDocumentChatPrompt,
@@ -25,15 +25,15 @@ import {
     runChatGenerationWithRecovery,
     routeChatTurn,
     sanitizeCitationBounds
-} from './chat-context.js';
+} from './chat-context.js?v=2026-12-20-8484561';
 import {
     createMetadataFilterScope,
     mergeMetadataFilters,
     normalizeMetadataFilters,
     serializeMetadataFilterScope
-} from './metadata-filters.js';
-import { BrowserReranker } from './reranker.js';
-import { rerankAndDiversify } from './retrieval-ranking.js';
+} from './metadata-filters.js?v=2026-12-20-8484561';
+import { BrowserReranker } from './reranker.js?v=2026-12-20-8484561';
+import { rerankAndDiversify } from './retrieval-ranking.js?v=2026-12-20-8484561';
 
 // Evidence budget for context handed to an external model (MCP or connected AI)
 const EXTERNAL_CONTEXT_TOKENS = 8000;

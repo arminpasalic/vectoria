@@ -4,12 +4,12 @@
  * Maintains all existing UI functionality while using browser-based processing
  */
 
-import { pipeline } from './browser-ml/index.js';
-import { isWebLLMModelCached, webLLMModelCacheState } from './browser-ml/llm-rag.js';
+import { pipeline } from './browser-ml/index.js?v=2026-12-20-8484561';
+import { isWebLLMModelCached, webLLMModelCacheState } from './browser-ml/llm-rag.js?v=2026-12-20-8484561';
 import {
     matchesMetadataFilters,
     normalizeMetadataFilters
-} from './browser-ml/metadata-filters.js';
+} from './browser-ml/metadata-filters.js?v=2026-12-20-8484561';
 
 // Global state management
 window.browserML = {
@@ -2917,7 +2917,7 @@ export function setupDatasetSaveLoadHandlers() {
             saveBtn.disabled = true;
             saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
 
-            const { exportProcessedDataset } = await import('./export-import.js');
+            const { exportProcessedDataset } = await import('./export-import.js?v=2026-12-20-8484561');
             await exportProcessedDataset(pipeline);
 
             if (typeof showToast === 'function') {
@@ -2949,7 +2949,7 @@ export function setupDatasetSaveLoadHandlers() {
             loadBtn.disabled = true;
             loadBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Loading...';
 
-            const { importProcessedDataset } = await import('./export-import.js');
+            const { importProcessedDataset } = await import('./export-import.js?v=2026-12-20-8484561');
             const result = await importProcessedDataset(file, pipeline);
 
             if (result?.success) {

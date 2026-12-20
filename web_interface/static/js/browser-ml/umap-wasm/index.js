@@ -1,4 +1,4 @@
-import Module from "./runtime.js";
+import Module from "./runtime.js?v=2026-12-20-8484561";
 
 async function initialize() {
   const module = await Module();

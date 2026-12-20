@@ -4,8 +4,8 @@
  * higher-level analytical primitives (summarize, outliers, cross-tab, etc.).
  */
 
-import { selectQuantileExemplars, selectAdaptiveExemplarCount } from './clustering.js';
-import { buildContingency, chiSquare, cramersV, jsDivergence, welchT } from './statistics.js';
+import { selectQuantileExemplars, selectAdaptiveExemplarCount } from './clustering.js?v=2026-12-20-8484561';
+import { buildContingency, chiSquare, cramersV, jsDivergence, welchT } from './statistics.js?v=2026-12-20-8484561';
 
 export class AnalysisService {
     constructor(pipeline) {

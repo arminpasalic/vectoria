@@ -148,7 +148,7 @@ export class BrowserReranker {
     _createWorker() {
         if (this.workerFactory) return this.workerFactory();
         if (typeof Worker === 'undefined') return null;
-        return new Worker(new URL('./reranker-worker.js', import.meta.url), { type: 'module' });
+        return new Worker(new URL('./reranker-worker.js?v=2026-12-20-8484561', import.meta.url), { type: 'module' });
     }
 
     _ensureWorker() {

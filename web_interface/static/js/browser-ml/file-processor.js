@@ -6,7 +6,7 @@
 
 import Papa from 'https://cdn.jsdelivr.net/npm/papaparse@5.5.4/+esm';
 import * as XLSX from 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs';
-import { parseCSVCell, formatSheetDate, safeMetadataKey } from './file-values.js';
+import { parseCSVCell, formatSheetDate, safeMetadataKey } from './file-values.js?v=2026-12-20-8484561';
 
 export class BrowserFileProcessor {
     constructor() {

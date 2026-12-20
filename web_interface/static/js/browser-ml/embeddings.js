@@ -1106,7 +1106,7 @@ export class BrowserEmbeddings {
         return new Promise((resolve, reject) => {
             try {
                 // Create worker from embedding-worker.js
-                const workerPath = new URL('./embedding-worker.js', import.meta.url).href;
+                const workerPath = new URL('./embedding-worker.js?v=2026-12-20-8484561', import.meta.url).href;
                 this.worker = new Worker(workerPath, { type: 'module' });
 
                 // ANTI-THROTTLE: Request wake lock to prevent macOS fullscreen throttling

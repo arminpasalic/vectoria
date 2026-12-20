@@ -66,6 +66,15 @@ function worktreeVersion() {
 
 const VERSION = worktreeVersion();
 
+// Relative module specifiers in the browser code: static and dynamic imports
+// and worker URLs. Production serves /static/js as immutable for a year, and
+// only index.html's references carried ?v=, so returning visitors kept old
+// modules (llm-rag.js, the workers, ...) next to new ones after a deploy, and a
+// new import of a missing export stopped the app from starting. Stamping every
+// specifier gives each build its own module URLs.
+const MODULE_SPECIFIER = /(\bfrom\s+|\bimport\(\s*|\bnew\s+URL\(\s*)(['"`])(\.{1,2}\/[^'"`?]+?\.js)(\?v=\d{4}-\d{2}-\d{2}-[0-9a-z]+)?\2/g;
+const moduleFiles = () => deployableFiles().filter((file) => /\.js$/.test(file) && relative(web, file).startsWith(join('static', 'js')));
+
 // Each target: file + a regex whose capture group 1 is the version token.
 const targets = [
   {
@@ -83,6 +92,15 @@ const targets = [
   },
 ];
 
+for (const file of moduleFiles()) {
+  targets.push({
+    file,
+    module: true,
+    apply: (s) => s.replace(MODULE_SPECIFIER, (_, lead, quote, path) => `${lead}${quote}${path}?v=${VERSION}${quote}`),
+    find: MODULE_SPECIFIER,
+  });
+}
+
 let changed = [];
 let stale = [];
 
@@ -96,7 +114,13 @@ if (CHECK) {
     const found = before.match(t.find) || [];
     const tokens = found.flatMap((m) => m.match(VERSION_TOKEN) || []);
     const wrong = tokens.filter((token) => !token.endsWith(`-${contentHash()}`));
-    if (wrong.length || !tokens.length) stale.push(`${t.file}: ${wrong.join(', ') || 'missing version token'}`);
+    if (t.module) {
+      // Every relative import must carry the current token; no imports is fine
+      const unstamped = found.filter((m) => !/\?v=\d{4}-\d{2}-\d{2}-[0-9a-z]+/.test(m));
+      if (wrong.length || unstamped.length) stale.push(`${t.file}: ${[...wrong, ...unstamped].join(', ')}`);
+    } else if (wrong.length || !tokens.length) {
+      stale.push(`${t.file}: ${wrong.join(', ') || 'missing version token'}`);
+    }
     t.tokens = tokens;
     continue;
   }
