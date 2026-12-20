@@ -87,6 +87,14 @@ Mobile browsers work but have much less memory to give.
 
 To wipe everything, go to **Settings → General → Clear all data**, or clear the site data in your browser.
 
+### Saving and moving datasets
+
+Nothing is stored on a server. Every dataset you process is saved in your browser, with its map, clusters and Ask conversations, and you can reopen it from **Recent datasets** on the start screen.
+
+Saved datasets only exist in the browser that made them: another browser, another device or a private window won't see them, and clearing the site data deletes them. To keep a backup or move a dataset, use **Dataset actions → Export full dataset**, then load the `.vectoria.json` file with **Import** on the start screen.
+
+Browsers can also clear site storage on their own, for example when the disk is nearly full. Vectoria asks the browser to keep its storage, but an export is the only sure backup.
+
 ## Run it yourself
 
 ```bash
@@ -103,6 +111,7 @@ It's a static site with no backend, so you can host `web_interface/` anywhere. S
 - **"WebGPU not available"**: update your browser and make sure hardware acceleration is on (`chrome://settings/system`, or `brave://settings/system` in Brave). On Linux, WebGPU may still need to be enabled at `chrome://flags/#enable-unsafe-webgpu`. Processing and search still work without it, just slower.
 - **Out of memory**: pick a smaller chat model in **Settings → Models**, close heavy tabs, or try a smaller file first.
 - **Slow map on big files**: lower the number of UMAP neighbours in **Settings → Projection & clustering**.
+- **Saved datasets or models are gone**: the browser cleared Vectoria's storage. Import a `.vectoria.json` export to get a dataset back. Models download again the next time they're needed, and Vectoria tells you when that happens.
 
 ## More docs
 
