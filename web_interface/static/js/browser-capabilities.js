@@ -72,6 +72,8 @@ const BrowserCapabilities = {
                 vendor: adapter.vendor || 'Unknown',
                 isFallbackAdapter: adapter.isFallbackAdapter || false
             };
+            // Several WebLLM libraries, the default model's included, need it
+            result.shaderF16 = Boolean(adapter.features?.has('shader-f16'));
 
             // Try to get device to confirm full support
             try {
@@ -271,8 +273,8 @@ const BrowserCapabilities = {
             recommendations.push({
                 type: 'warning',
                 title: 'WebGPU Not Available',
-                message: 'AI-powered answers (RAG) require WebGPU. You can still use embeddings and search.',
-                action: 'Try Chrome 113+ or Edge 113+ for full features',
+                message: 'Ask needs WebGPU for AI answers. Processing and search still work, running on the CPU.',
+                action: 'Try a recent Chrome, Edge or Brave for full features',
                 feature: 'llm'
             });
         }
@@ -493,25 +495,23 @@ function dismissCapabilityWarning() {
         setTimeout(() => banner.remove(), 300);
     }
     // Store dismissal in session
-    sessionStorage.setItem('capabilityWarningDismissed', 'true');
+    try { sessionStorage.setItem('capabilityWarningDismissed', 'true'); } catch (_) {}
 }
 
 /**
  * Initialize capability check on page load
  */
 async function initCapabilityCheck() {
-    // Skip if already dismissed this session
-    if (sessionStorage.getItem('capabilityWarningDismissed') === 'true') {
-        return;
-    }
-
     const capabilities = await BrowserCapabilities.checkAll();
 
     // Store globally for other modules
     window.browserCapabilities = capabilities;
 
-    // Show warning if needed
-    if (!capabilities.isFullySupported) {
+    // Startup and setup rely on the results, so a dismissed banner only skips
+    // showing it again this session, never the check itself.
+    let dismissed = false;
+    try { dismissed = sessionStorage.getItem('capabilityWarningDismissed') === 'true'; } catch (_) {}
+    if (!capabilities.isFullySupported && !dismissed) {
         showCapabilityWarning(capabilities);
     }
 

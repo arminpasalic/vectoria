@@ -28,6 +28,8 @@ try {
 } catch (_) { /* best-effort tuning */ }
 
 const EMBED_INIT_TIMEOUT_MS = 180000;
+// Batches this large are file processing; smaller ones are queries
+const KEEP_AWAKE_MIN_TEXTS = 16;
 
 function withTimeout(promise, ms, label) {
     let timeoutId;
@@ -259,6 +261,7 @@ export class BrowserEmbeddings {
      * Check if WebGPU is available in current environment
      */
     _isWebGPUAvailable() {
+        if (this._webgpuAdapterOk === false) return false;
         try {
             return typeof navigator !== 'undefined' && 'gpu' in navigator;
         } catch (_) {
@@ -267,9 +270,31 @@ export class BrowserEmbeddings {
     }
 
     /**
+     * `navigator.gpu` exists even when the browser has no usable adapter (for
+     * example with hardware acceleration off). A failed WebGPU session also
+     * poisons onnxruntime's backend init, so a later WASM retry fails too.
+     * Probe for a real adapter before choosing WebGPU at all.
+     */
+    async _probeWebGPUAdapter() {
+        if (this._webgpuAdapterOk !== undefined) return this._webgpuAdapterOk;
+        let ok = false;
+        try {
+            if (typeof navigator !== 'undefined' && navigator.gpu) {
+                ok = Boolean(await navigator.gpu.requestAdapter());
+            }
+        } catch (_) {
+            ok = false;
+        }
+        this._webgpuAdapterOk = ok;
+        if (!ok) console.warn('⚠️ No WebGPU adapter available - embeddings will use CPU/WASM');
+        return ok;
+    }
+
+    /**
      * Ensure embedder is ready on desired device
      */
     async _ensureEmbedderReady(onProgress = null) {
+        await this._probeWebGPUAdapter();
         const targetDevice = this._resolveDeviceTarget();
 
         if (this.embedder && this.isInitialized && this.activeDevice === targetDevice) {
@@ -525,6 +550,7 @@ export class BrowserEmbeddings {
         const savedConfig = this.loadSavedConfig();
         this._applyConfigOverrides(savedConfig);
 
+        await this._probeWebGPUAdapter();
         const desiredDevice = this._resolveDeviceTarget();
 
         // Try to initialize Web Worker if enabled
@@ -575,10 +601,15 @@ export class BrowserEmbeddings {
             await this.initialize(options.onModelProgress || null);
         }
 
+        // Keep-awake measures (wake lock, silent audio, canvas, title ticker)
+        // are for long processing runs in a background tab. A search query
+        // finishes in milliseconds and must not build and tear them down.
+        const keepAwake = Array.isArray(texts) && texts.length >= KEEP_AWAKE_MIN_TEXTS;
+
         // Route to Web Worker if available for true background execution
         if (this.useWorker && this.workerReady && this.worker) {
             // ANTI-THROTTLE: Request wake lock before starting worker embedding
-            await this._requestWakeLock();
+            if (keepAwake) await this._requestWakeLock();
             try {
                 return await this._embedWithWorker(texts, options);
             } catch (error) {
@@ -589,7 +620,7 @@ export class BrowserEmbeddings {
 
         // Fall back to main thread implementation
         // ANTI-THROTTLE: Request wake lock for main thread processing too
-        await this._requestWakeLock();
+        if (keepAwake) await this._requestWakeLock();
 
         await this._ensureEmbedderReady();
 
@@ -1021,7 +1052,7 @@ export class BrowserEmbeddings {
         } else if (!status.webgpuAvailable) {
             helpText = `
 💡 To enable WebGPU:
-   - Use Chrome/Edge 113+ or Safari 18+
+   - Use a recent Chrome, Edge or Brave, or Safari 18+
    - Check chrome://flags for WebGPU settings
    - Ensure you're on a supported GPU`;
         } else if (status.activeDevice === 'cpu') {
@@ -1075,7 +1106,7 @@ export class BrowserEmbeddings {
         return new Promise((resolve, reject) => {
             try {
                 // Create worker from embedding-worker.js
-                const workerPath = new URL('./embedding-worker.js', import.meta.url).href;
+                const workerPath = new URL('./embedding-worker.js?v=2026-12-20-8484561', import.meta.url).href;
                 this.worker = new Worker(workerPath, { type: 'module' });
 
                 // ANTI-THROTTLE: Request wake lock to prevent macOS fullscreen throttling
@@ -1089,7 +1120,8 @@ export class BrowserEmbeddings {
                         case 'ready':
                             this.worker.postMessage({
                                 type: 'init',
-                                devicePreference: this.devicePreference
+                                // Probed in initialize(); the worker can't recover from a failed WebGPU attempt
+                                devicePreference: this._webgpuAdapterOk === false ? 'cpu' : this.devicePreference
                             });
                             break;
 
@@ -1612,8 +1644,12 @@ BrowserEmbeddings.prototype._enableAntiThrottleHack = function() {
         
         this._audioSource = source;
         if (this._audioContext.state === 'suspended') {
-             console.warn('⚠️ AudioContext started in SUSPENDED state. Browser autoplay policy may be blocking it.');
-             this._audioContext.resume().catch(e => console.warn('⚠️ Auto-resume failed:', e));
+            // Without a user gesture the browser keeps it suspended; the other
+            // keep-awake measures still apply. A close() during the attempt is expected.
+            const context = this._audioContext;
+            context.resume().catch(e => {
+                if (context.state !== 'closed') console.debug('AudioContext resume failed:', e?.message || e);
+            });
         }
 
     } catch (e) {

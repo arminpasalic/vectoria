@@ -69,7 +69,10 @@ test('rank fusion uses 30/70 weighted RRF, preserves stable ties, and annotates 
     assert.equal(reranked[0].reranker_rank, 1);
     assert.equal(reranked[0].reranker_score, 0.9);
     assert.equal(reranked[0].reranker_applied, true);
-    assert.equal(reranked[3], source[3], 'candidates beyond the scored head remain untouched');
+    assert.equal(reranked[3].id, 'doc-4', 'candidates beyond the scored head keep their place');
+    assert.ok(reranked.every((result, i) => i === 0 || result.score <= reranked[i - 1].score),
+        'scores carry the fused order, so later stages keep it');
+    assert.equal(reranked[0].pre_rerank_score, source[1].score);
     assert.deepEqual(source.map(result => Object.keys(result)), [['id', 'text'], ['id', 'text'], ['id', 'text'], ['id', 'text']]);
 });
 
@@ -176,4 +179,22 @@ test('empty queries and passages do not initialize the worker', async () => {
     assert.equal((await reranker.rerank('', makeResults(2))).diagnostics.reranker_fallback_reason, 'empty_query');
     assert.equal((await reranker.rerank('query', [{ id: 'empty', text: '' }])).diagnostics.reranker_fallback_reason, 'no_passages');
     assert.equal(factoryCalls, 0);
+});
+
+test('the reranker order survives the quality and diversity step after it', async () => {
+    const { rerankAndDiversify } = await import('../web_interface/static/js/browser-ml/retrieval-ranking.js');
+    // Stage one put the right answer third; the cross-encoder is sure about it
+    const stageOne = [
+        { id: 'heating-grant', score: 0.0142, text: 'Residents can apply for a grant to replace oil boilers.' },
+        { id: 'long-report', score: 0.0116, text: 'The committee discussed park maintenance with residents.' },
+        { id: 'vet-clinic', score: 0.0098, text: 'The animal clinic on Mill Street now offers evening appointments for cats and dogs.' },
+        { id: 'filler', score: 0.0092, text: 'Prune apple trees in late winter.' }
+    ];
+    const reranked = fuseRerankerRanks(stageOne, [0.0001, 0.0005, 0.9, 0.0002]);
+    assert.equal(reranked[0].id, 'vet-clinic');
+    const final = rerankAndDiversify(reranked, 'Where can I take my pet to the doctor after work?', { maxResults: 3 });
+    assert.equal(final[0].id, 'vet-clinic', 'stage-one scores must not undo the reranking');
+    // Unscored candidates (beyond the 30 the model sees) stay below the head
+    const withTail = fuseRerankerRanks([...stageOne, { id: 'tail', score: 0.83, text: 'cosine-scored tail' }], [0.0001, 0.0005, 0.9, 0.0002]);
+    assert.ok(withTail.at(-1).score < Math.min(...withTail.slice(0, -1).map(result => result.score)));
 });

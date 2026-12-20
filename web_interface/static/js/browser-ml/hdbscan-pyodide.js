@@ -5,7 +5,7 @@ let nextRequestId = 0;
 
 function ensureWorker() {
   if (!worker) {
-    worker = new Worker(new URL('./pyodide-hdbscan-worker.js', import.meta.url), {
+    worker = new Worker(new URL('./pyodide-hdbscan-worker.js?v=2026-12-20-8484561', import.meta.url), {
       type: 'module'
     });
 

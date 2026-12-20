@@ -11,7 +11,7 @@ export function registerMetricTools(server, bridge) {
     },
     async (params) => {
       const result = await bridge.call('POST /bridge/metrics/register', params, 10000);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 
@@ -21,7 +21,7 @@ export function registerMetricTools(server, bridge) {
     {},
     async () => {
       const result = await bridge.call('GET /bridge/metrics/list', {}, 10000);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 }

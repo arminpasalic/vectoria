@@ -5,14 +5,14 @@
  * using the existing one-shot tools and render their conversation themselves.
  */
 
-import { pipeline } from './browser-ml/index.js';
-import { createChatMessage, createEmptyConversation } from './browser-ml/chat-store.js';
+import { pipeline } from './browser-ml/index.js?v=2026-12-20-8484561';
+import { createChatMessage, createEmptyConversation } from './browser-ml/chat-store.js?v=2026-12-20-8484561';
 import {
     FALLBACK_SUGGESTIONS,
     buildSuggestionPrompt,
     parseSuggestionResponse,
     sampleDocumentsForSuggestions
-} from './browser-ml/suggested-questions.js';
+} from './browser-ml/suggested-questions.js?v=2026-12-20-8484561';
 import {
     applyChatContextCutoff,
     captureChatScope,
@@ -22,7 +22,7 @@ import {
     restoreChatScope,
     routeChatTurn,
     tokenizeCitations
-} from './browser-ml/chat-context.js';
+} from './browser-ml/chat-context.js?v=2026-12-20-8484561';
 
 const state = {
     initialized: false,
@@ -39,6 +39,17 @@ const state = {
 };
 
 const elements = {};
+
+// Errors a retry won't fix get a message that says what to do instead
+const LOCAL_AI_ERROR_MESSAGES = {
+    context_window_exceeded: "This question is too long for the model's context window. Shorten it, or choose a larger context window in Settings → Models.",
+    gpu_device_lost: 'The GPU stopped responding. Reload the page, then ask again.',
+    webgpu_unavailable: "Ask's language model needs WebGPU, which this browser doesn't have. Use a recent Chrome, Edge or Brave, or connect an AI client in Settings → MCP integration.",
+    reasoning_truncated: 'The model spent its whole answer budget reasoning and never answered. Ask again, raise Max tokens in Settings → Models, or switch Response mode to Direct.',
+    gpu_feature_unsupported: "This model needs 16-bit GPU shaders (shader-f16), which this GPU or browser doesn't support. Choose another model in Settings → Models, such as Llama 3.2 3B or Qwen3 4B."
+};
+// Errors that no retry can fix in this browser
+const PERMANENT_LOCAL_AI_ERRORS = new Set(['webgpu_unavailable', 'gpu_feature_unsupported']);
 let settingsPanelHome = null;
 let settingsPanelBreakpoint = null;
 
@@ -178,6 +189,12 @@ function showChat({ restoreScroll = true } = {}) {
 function autoSizeComposer() {
     if (!elements.input) return;
     elements.input.style.height = 'auto';
+    // Chromium counts a wrapped placeholder in scrollHeight, so an empty box
+    // would grow to fit the placeholder; keep it at its CSS minimum instead.
+    if (!elements.input.value) {
+        elements.input.style.height = '';
+        return;
+    }
     elements.input.style.height = `${Math.min(elements.input.scrollHeight, 132)}px`;
 }
 
@@ -592,7 +609,9 @@ function createMessageElement(message) {
         copy.addEventListener('click', () => copyMessage(message, copy));
         actions.append(copy);
     }
-    if (message.role === 'assistant' && ['error', 'interrupted', 'stopped'].includes(message.status)) {
+    // A browser without WebGPU (or shader-f16) can never answer, so retrying would only fail again
+    if (message.role === 'assistant' && ['error', 'interrupted', 'stopped'].includes(message.status)
+        && !PERMANENT_LOCAL_AI_ERRORS.has(message.metadata?.errorCode)) {
         const retry = document.createElement('button');
         retry.type = 'button';
         retry.className = 'chat-retry-btn';
@@ -972,9 +991,9 @@ async function runAssistant(userMessage, assistantMessage, historyBefore, scopeS
         assistantMessage.status = stopped ? 'stopped' : 'error';
         assistantMessage.content = stopped
             ? (assistantMessage.content || 'Generation stopped.')
-            : assistantMessage.sources.length
+            : LOCAL_AI_ERROR_MESSAGES[diagnostic.code] || (assistantMessage.sources.length
                 ? 'Sources were found, but the local model could not generate the answer.'
-                : 'The local model could not generate an answer. Retry this turn.';
+                : 'The local model could not generate an answer. Retry this turn.');
         assistantMessage.metadata = {
             ...(assistantMessage.metadata || {}),
             error: !stopped,

@@ -1376,6 +1376,42 @@ html.returning-visitor .returning-visitor-title {
     transition: border-color var(--transition-medium);
 }
 
+/* Shown when startup fails, so the page never just sits there */
+.startup-problem {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 20px;
+    margin-bottom: 24px;
+    border: 1px solid var(--error-color);
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    color: var(--text-primary);
+}
+
+.startup-problem[hidden] {
+    display: none;
+}
+
+.startup-problem > i {
+    color: var(--error-color);
+    flex-shrink: 0;
+}
+
+.startup-problem-text {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+@media (max-width: 560px) {
+    .startup-problem {
+        flex-wrap: wrap;
+    }
+}
+
 /* Cached model readiness is restored in the head before first paint. */
 html.models-ready #model-setup-panel,
 html.models-ready #model-loading-status {
@@ -1701,6 +1737,86 @@ html.dark .import-dataset-card:hover {
 
 html.dark .import-dataset-desc code {
     background: rgba(255, 255, 255, 0.08);
+}
+
+.recent-datasets-card {
+    /* A long file name must not widen the upload column; it truncates instead */
+    contain: inline-size;
+    margin-bottom: 16px;
+    padding: 16px 20px;
+    border: 1px solid var(--surface-border);
+    border-radius: 10px;
+    background: var(--surface-subtle);
+}
+
+html.dark .recent-datasets-card {
+    background: rgba(255, 255, 255, 0.02);
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+.recent-datasets-list {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+}
+
+.recent-dataset-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--surface-border);
+}
+
+.recent-dataset-row:first-child {
+    border-top: 0;
+}
+
+html.dark .recent-dataset-row {
+    border-color: rgba(255, 255, 255, 0.06);
+}
+
+.recent-dataset-info {
+    min-width: 0;
+}
+
+.recent-dataset-name {
+    display: block;
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.recent-dataset-meta {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.recent-dataset-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.recent-dataset-actions .btn {
+    padding: 6px 12px;
+    font-size: 12px;
+    border-radius: 8px;
+    min-height: 32px;
+}
+
+.recent-dataset-delete {
+    width: 32px;
+    padding: 6px 0 !important;
 }
 
 .sample-dataset-card .btn,
@@ -4431,6 +4547,15 @@ body.scrolling .text-item:hover {
 
 .settings-confirmation-note-primary {
     font-size: 0.9em;
+}
+
+.settings-confirmation-note-warning {
+    color: var(--warning-color);
+    font-weight: 600;
+}
+
+.settings-confirmation-note-warning[hidden] {
+    display: none;
 }
 
 .settings-confirmation-danger {
@@ -7436,6 +7561,13 @@ html.dark .explore-content {
 
 #chat-input::placeholder {
     color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#chat-input:placeholder-shown {
+    overflow-y: hidden;
 }
 
 .chat-send-btn,

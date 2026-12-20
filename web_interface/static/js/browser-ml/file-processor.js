@@ -6,6 +6,7 @@
 
 import Papa from 'https://cdn.jsdelivr.net/npm/papaparse@5.5.4/+esm';
 import * as XLSX from 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs';
+import { parseCSVCell, formatSheetDate, safeMetadataKey } from './file-values.js?v=2026-12-20-8484561';
 
 export class BrowserFileProcessor {
     constructor() {
@@ -45,6 +46,12 @@ export class BrowserFileProcessor {
                 throw new Error(`Unknown file format: ${ext}`);
         }
 
+        if (data.length === 0) {
+            throw new Error(columns.length
+                ? 'This file has column headers but no rows.'
+                : 'This file is empty.');
+        }
+
         return {
             data: data,
             columns: columns,
@@ -66,7 +73,9 @@ export class BrowserFileProcessor {
 
             Papa.parse(file, {
                 header: true,
-                dynamicTyping: true,
+                // Papa's dynamicTyping turns "02139" into 2139 and "1e5" into
+                // 100000; only convert values that are plainly numbers.
+                transform: parseCSVCell,
                 skipEmptyLines: true,
                 complete: (results) => {
                     clearTimeout(parseTimeout);
@@ -93,14 +102,20 @@ export class BrowserFileProcessor {
     async parseExcel(file) {
         try {
             const buffer = await file.arrayBuffer();
-            const workbook = XLSX.read(buffer, { type: 'array' });
+            // cellDates: without it, date cells arrive as serial numbers (45366)
+            const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
 
             // Get first sheet
             const sheetName = workbook.SheetNames[0];
             const sheet = workbook.Sheets[sheetName];
 
-            // Convert to JSON
-            const data = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+            // Convert to JSON, with dates as the same text a CSV would hold
+            const data = XLSX.utils.sheet_to_json(sheet, { defval: '' }).map(row => {
+                for (const [key, value] of Object.entries(row)) {
+                    if (value instanceof Date) row[key] = formatSheetDate(value);
+                }
+                return row;
+            });
             const columns = data.length > 0 ? Object.keys(data[0]) : [];
 
             return { data, columns };
@@ -121,16 +136,31 @@ export class BrowserFileProcessor {
             let data, columns;
 
             if (Array.isArray(parsed)) {
-                // Array of objects
-                data = parsed;
-                columns = data.length > 0 ? Object.keys(data[0]) : [];
+                // Array of objects; plain values (["one", "two"]) become a text column
+                data = parsed.map(item => (item !== null && typeof item === 'object' && !Array.isArray(item))
+                    ? item
+                    : { text: item === null || item === undefined ? '' : String(item) });
             } else if (typeof parsed === 'object' && parsed !== null) {
                 // Single object - wrap in array
                 data = [parsed];
-                columns = Object.keys(parsed);
             } else {
                 throw new Error('JSON must be an array of objects or a single object');
             }
+
+            // Rows may have different keys; offer every column, and flatten
+            // nested values so they show as text rather than [object Object]
+            const columnSet = new Set();
+            data = data.map(row => {
+                const flat = {};
+                for (const [key, value] of Object.entries(row)) {
+                    columnSet.add(key);
+                    flat[key] = Array.isArray(value) && value.every(v => v === null || typeof v !== 'object')
+                        ? value.join(', ')
+                        : (value !== null && typeof value === 'object' ? JSON.stringify(value) : value);
+                }
+                return flat;
+            });
+            columns = [...columnSet];
 
             return { data, columns };
         } catch (error) {
@@ -172,6 +202,13 @@ export class BrowserFileProcessor {
         const documents = [];
         let emptyRowCount = 0;
         const excludedColumns = new Set();
+        const metadataKeys = new Map(); // file column → metadata key
+        const metadataKeyFor = (column) => {
+            if (!metadataKeys.has(column)) {
+                metadataKeys.set(column, safeMetadataKey(column, new Set([...Object.keys(data[0] || {}), ...metadataKeys.values()])));
+            }
+            return metadataKeys.get(column);
+        };
 
         for (let i = 0; i < data.length; i++) {
             const row = data[i];
@@ -229,7 +266,7 @@ export class BrowserFileProcessor {
                     continue;
                 }
 
-                metadata[key] = value;
+                metadata[metadataKeyFor(key)] = value;
             }
 
             documents.push({

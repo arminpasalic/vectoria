@@ -678,7 +678,7 @@ async function exportRAGConversation(conversationHistory, format = 'json') {
             downloadFile(json, filename);
             showToast(`Exported ${conversationHistory.length} Q&A pairs`, 'success');
         } else if (format === 'markdown' || format === 'md') {
-            const { buildChatMarkdown } = await import('./browser-ml/chat-export.js');
+            const { buildChatMarkdown } = await import('./browser-ml/chat-export.js?v=2026-12-20-8484561');
             const markdown = buildChatMarkdown(conversationHistory);
             const filename = generateFilename('vectoria-conversation', 'md');
             downloadFile(markdown, filename);
@@ -688,7 +688,7 @@ async function exportRAGConversation(conversationHistory, format = 'json') {
                 throw new Error('Papa Parse library not loaded');
             }
 
-            const { buildChatCsvRows } = await import('./browser-ml/chat-export.js');
+            const { buildChatCsvRows } = await import('./browser-ml/chat-export.js?v=2026-12-20-8484561');
             const csvData = buildChatCsvRows(conversationHistory);
 
             const csv = Papa.unparse(csvData, { quotes: true, header: true });

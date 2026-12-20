@@ -12,7 +12,7 @@ export function registerAnnotationTools(server, bridge) {
     },
     async (params) => {
       const result = await bridge.call('POST /bridge/annotations/add', params, 15000);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 
@@ -25,7 +25,7 @@ export function registerAnnotationTools(server, bridge) {
     },
     async (params) => {
       const result = await bridge.call('GET /bridge/annotations/list', params || {}, 15000);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 }

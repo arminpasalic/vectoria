@@ -5,7 +5,7 @@ import {
     AutoTokenizer,
     env
 } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.2.0/+esm';
-import { createPairTokenizationInput, createRerankerBatches } from './reranker.js';
+import { createPairTokenizationInput, createRerankerBatches } from './reranker.js?v=2026-12-20-8484561';
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;

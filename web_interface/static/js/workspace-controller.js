@@ -1,7 +1,7 @@
 import {
     WORKSPACE_SPLIT, clampSplitRatio, createPaneState, parseStoredSplitRatio,
     resolveWorkspaceMode, serializeSplitRatio, transitionPane
-} from './workspace-state.js';
+} from './workspace-state.js?v=2026-12-20-8484561';
 
 const state = {
     mode: resolveWorkspaceMode(window.innerWidth),

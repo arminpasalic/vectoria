@@ -65,7 +65,7 @@ test('shipped prompts are defined once, in config-manager', () => {
 });
 
 test('llm-rag derives every default from DEFAULT_CONFIG rather than literals', () => {
-    assert.match(llmRag, /import \{ DEFAULT_CONFIG \} from "\.\.\/config-manager\.js"/);
+    assert.match(llmRag, /import \{ DEFAULT_CONFIG \} from "\.\.\/config-manager\.js(\?v=[^"]+)?"/);
 
     // The constructor previously re-declared ~13 defaults as literals.
     const constructorBody = llmRag.slice(llmRag.indexOf('const savedConfig = this.loadSavedConfig();'), llmRag.indexOf('getModelConstraints() {'));

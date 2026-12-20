@@ -12,7 +12,7 @@ export function registerDataTools(server, bridge) {
       if (!params.include_text && result.points) {
         result.points = result.points.map(({ text: _t, ...rest }) => rest);
       }
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 
@@ -22,7 +22,7 @@ export function registerDataTools(server, bridge) {
     {},
     async () => {
       const result = await bridge.call('GET /bridge/cluster_summary', {}, 10000);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 
@@ -32,7 +32,7 @@ export function registerDataTools(server, bridge) {
     {},
     async () => {
       const result = await bridge.call('GET /bridge/status', {}, 10000);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 
@@ -48,7 +48,7 @@ export function registerDataTools(server, bridge) {
         index: params.index,
         k: params.k ?? 5
       }, 15000);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 }

@@ -14,7 +14,7 @@ import {
     TableChunker,
     TokenChunker
 } from 'https://esm.run/@chonkiejs/core@0.0.11';
-import { createBrowserCodeBackend, detectCodeLanguage } from './browserCodeBackend.js';
+import { createBrowserCodeBackend, detectCodeLanguage } from './browserCodeBackend.js?v=2026-12-20-8484561';
 
 const SUPPORTED_STRATEGIES = new Set([
     'token', 'recursive', 'sentence', 'semantic', 'code', 'table', 'fast'

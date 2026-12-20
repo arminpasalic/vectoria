@@ -17,8 +17,8 @@
  * - Total: dominated by HDBSCAN for very large n; UMAP remains O(n k log n)
  */
 
-import { createUMAP } from './umap-wasm-adapter.js';
-import { runHDBSCANPyodide, terminatePyodideWorker } from './hdbscan-pyodide.js';
+import { createUMAP } from './umap-wasm-adapter.js?v=2026-12-20-8484561';
+import { runHDBSCANPyodide, terminatePyodideWorker } from './hdbscan-pyodide.js?v=2026-12-20-8484561';
 
 export { terminatePyodideWorker };
 

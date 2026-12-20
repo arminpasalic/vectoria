@@ -2,17 +2,84 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { normalizeLocalAIError } from '../web_interface/static/js/browser-ml/chat-context.js';
+import { INTERNAL_METADATA_KEYS, buildEvidenceContext, fillPromptTemplate, normalizeLocalAIError } from '../web_interface/static/js/browser-ml/chat-context.js';
 import { rerankAndDiversify } from '../web_interface/static/js/browser-ml/retrieval-ranking.js';
+import { BrowserVectorSearch, BM25Search } from '../web_interface/static/js/browser-ml/vector-search.js';
+import { buildChunkIndex } from '../web_interface/static/js/browser-ml/embedding/tier3ChunkEmbeddings.js';
 import { DEFAULT_CONFIG } from '../web_interface/static/js/config-manager.js';
 
 const rawSource = await readFile(new URL('../web_interface/static/js/browser-ml/llm-rag.js', import.meta.url), 'utf8');
 const executableSource = rawSource
     .replace(/^import .*?;\n/gm, '')
-    .replace('export async function isWebLLMModelCached', 'async function isWebLLMModelCached')
+    .replace(/export async function /g, 'async function ')
     .replace(/import\.meta\.url/g, '"https://vectoria.invalid/llm-rag.js"')
     .replace('export class BrowserRAG', 'class BrowserRAG')
-    .concat('\nglobalThis.BrowserRAG = BrowserRAG;');
+    .concat('\nglobalThis.BrowserRAG = BrowserRAG;\nglobalThis.pruneStaleWebLLMLibraries = pruneStaleWebLLMLibraries;\nglobalThis.webLLMModelCacheState = webLLMModelCacheState;\nglobalThis.isWebLLMModelCached = isWebLLMModelCached;');
+
+function loadRAGModule(extra = {}) {
+    const context = {
+        console, setTimeout, clearTimeout,
+        performance: { now: () => 0 },
+        localStorage: { getItem: () => null, setItem() {} },
+        getModelConstraints: () => ({ contextWindow: 2048, temp: [0, 2], maxTokens: [1, 2048] }),
+        rerankAndDiversify, DEFAULT_CONFIG, INTERNAL_METADATA_KEYS, buildEvidenceContext, fillPromptTemplate,
+        prebuiltAppConfig: { model_list: [] },
+        hasModelInCache: async () => false,
+        CreateWebWorkerMLCEngine: async () => { throw new Error('unused'); },
+        CustomEvent: class CustomEvent {},
+        document: { dispatchEvent() {} },
+        ...extra
+    };
+    context.window = context;
+    vm.createContext(context);
+    vm.runInContext(executableSource, context);
+    return context;
+}
+
+function fakeWasmCache(keys, { exists = true } = {}) {
+    const state = { keys: [...keys], opened: 0 };
+    const request = result => {
+        const req = {};
+        queueMicrotask(() => { req.result = result; req.onsuccess?.(); });
+        return req;
+    };
+    const db = {
+        objectStoreNames: { contains: name => name === 'urls' },
+        close() {},
+        transaction(_store, mode) {
+            const tx = {
+                objectStore: () => ({
+                    getAllKeys: () => request([...state.keys]),
+                    delete: key => { state.keys = state.keys.filter(k => k !== key); }
+                })
+            };
+            if (mode === 'readwrite') queueMicrotask(() => tx.oncomplete?.());
+            return tx;
+        }
+    };
+    state.indexedDB = {
+        databases: async () => (exists ? [{ name: 'webllm/wasm' }] : []),
+        open: () => { state.opened++; return request(db); }
+    };
+    return state;
+}
+
+test('old WebLLM libraries are pruned, current ones and weights are kept', async () => {
+    const lib = version => `https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/${version}/base/gemma-4-E2B-it-q4f16_1_cs512-webgpu.wasm`;
+    const custom = 'https://example.invalid/my-own-model.wasm';
+    const cache = fakeWasmCache([lib('v0_2_86'), lib('v0_2_87'), custom]);
+    const { pruneStaleWebLLMLibraries } = loadRAGModule({ indexedDB: cache.indexedDB });
+    const removed = await pruneStaleWebLLMLibraries({ model_list: [{ model_lib: lib('v0_2_87') }] });
+    assert.equal(removed, 1);
+    assert.deepEqual(cache.keys, [lib('v0_2_87'), custom]);
+
+    // A missing database is never created by opening it
+    const empty = fakeWasmCache([], { exists: false });
+    const second = loadRAGModule({ indexedDB: empty.indexedDB });
+    assert.equal(await second.pruneStaleWebLLMLibraries({ model_list: [] }), 0);
+    assert.equal(empty.opened, 0);
+    assert.match(rawSource, /this\.isInitialized = true;\n\s*pruneStaleWebLLMLibraries\(\)\.catch/);
+});
 
 function loadBrowserRAG() {
     const context = {
@@ -28,6 +95,9 @@ function loadBrowserRAG() {
             hasThinkMode: false
         }),
         rerankAndDiversify,
+        INTERNAL_METADATA_KEYS,
+        buildEvidenceContext,
+        fillPromptTemplate,
         // llm-rag.js imports its fallbacks from config-manager.js, so the VM
         // harness supplies the real DEFAULT_CONFIG rather than a stub.
         DEFAULT_CONFIG,
@@ -225,6 +295,135 @@ test('Qwen3 applies the selected direct or reasoning switch to the final user tu
     assert.match(messages[0].content, /\/think$/);
 });
 
+test('MiniCPM5 switches through enable_thinking on every completion call', async () => {
+    const rag = createRAG();
+    rag.modelConstraints = { ...rag.modelConstraints, responseMode: 'switchable', hasThinkMode: true, thinkControl: 'enable_thinking' };
+
+    rag.reasoningMode = 'direct';
+    assert.deepEqual(JSON.parse(JSON.stringify(rag._reasoningRequestOptions())), { extra_body: { enable_thinking: false } });
+    // The flag replaces the text switch: the user turn is left untouched
+    assert.equal(rag._chatMessages([{ role: 'user', content: 'Answer this' }])[0].content, 'Answer this');
+    rag.reasoningMode = 'reasoning';
+    assert.deepEqual(JSON.parse(JSON.stringify(rag._reasoningRequestOptions())), {});
+
+    // Qwen3's soft switch and direct-only models never send the flag
+    rag.reasoningMode = 'direct';
+    rag.modelConstraints = { ...rag.modelConstraints, thinkControl: undefined, thinkSwitch: '/think', noThinkSwitch: '/no_think' };
+    assert.deepEqual(JSON.parse(JSON.stringify(rag._reasoningRequestOptions())), {});
+    rag.modelConstraints = { ...rag.modelConstraints, responseMode: 'direct', thinkControl: 'enable_thinking' };
+    assert.deepEqual(JSON.parse(JSON.stringify(rag._reasoningRequestOptions())), {});
+
+    const creates = rawSource.match(/this\.engine\.chat\.completions\.create\(\{\n\s*\.\.\.this\._reasoningRequestOptions\((\{ helper: true \})?\),/g) || [];
+    assert.equal(creates.length, (rawSource.match(/chat\.completions\.create\(/g) || []).length,
+        'every completion call must carry the reasoning request options');
+});
+
+test('direct mode hides the empty think block WebLLM puts in front of the answer', async () => {
+    const rag = createRAG();
+    rag.modelConstraints = { ...rag.modelConstraints, responseMode: 'switchable', hasThinkMode: true, thinkControl: 'enable_thinking' };
+    rag.reasoningMode = 'direct';
+    rag.ensureEngineReady = async () => {};
+    let request = null;
+    rag.engine = {
+        async resetChat() {},
+        chat: { completions: { async create(body) {
+            request = body;
+            return (async function* () {
+                yield { choices: [{ delta: { content: '<think>\n\n</think>\n\n' }, finish_reason: null }] };
+                yield { choices: [{ delta: { content: 'Grounded answer [Doc 1].' }, finish_reason: null }] };
+                yield { choices: [{ delta: {}, finish_reason: 'stop' }] };
+            })();
+        } } }
+    };
+    rag.isInitialized = true;
+    const result = await rag.generateFromMessages([{ role: 'user', content: 'Question' }]);
+    assert.equal(request.extra_body.enable_thinking, false);
+    assert.equal(result.answer, 'Grounded answer [Doc 1].');
+});
+
+function streamingEngine(chunks, requests) {
+    return {
+        async resetChat() {},
+        chat: { completions: { async create(body) {
+            requests.push(body);
+            return (async function* () {
+                for (const content of chunks) yield { choices: [{ delta: { content }, finish_reason: null }] };
+                yield { choices: [{ delta: {}, finish_reason: 'length' }] };
+            })();
+        } } }
+    };
+}
+
+test('helper calls run direct even when the user picked reasoning', async () => {
+    const rag = createRAG();
+    rag.ensureEngineReady = async () => {};
+    rag.isInitialized = true;
+    rag.reasoningMode = 'reasoning';
+
+    const requests = [];
+    rag.modelConstraints = { ...rag.modelConstraints, responseMode: 'switchable', hasThinkMode: true, thinkControl: 'enable_thinking' };
+    rag.engine = streamingEngine(['<think>\n\n</think>\n\n', 'What changed?'], requests);
+    assert.equal(await rag.generateRaw('Suggest questions', { maxTokens: 80 }), 'What changed?');
+    assert.equal(requests[0].extra_body.enable_thinking, false);
+    assert.equal(requests[0].max_tokens, 80, 'a direct helper keeps its own budget');
+    await rag.generateHyDE('Why Mastodon?', { prompt: 'Write a passage', maxTokens: 256 });
+    assert.equal(requests[1].extra_body.enable_thinking, false);
+
+    // Qwen3's soft switch: helpers get /no_think, the user's chat still gets /think
+    rag.modelConstraints = { ...rag.modelConstraints, thinkControl: undefined, thinkSwitch: '/think', noThinkSwitch: '/no_think' };
+    assert.match(rag._chatMessages([{ role: 'user', content: 'Q' }], { helper: true })[0].content, /\/no_think$/);
+    assert.match(rag._chatMessages([{ role: 'user', content: 'Q' }])[0].content, /\/think$/);
+});
+
+test('only requests that reason get a larger token budget', () => {
+    const rag = createRAG();
+    rag.modelConstraints = { ...rag.modelConstraints, maxTokens: [1, 8192], responseMode: 'switchable', hasThinkMode: true, thinkControl: 'enable_thinking' };
+    rag.reasoningMode = 'direct';
+    assert.equal(rag.reasoningTokenBudget(768), 768);
+    rag.reasoningMode = 'reasoning';
+    assert.equal(rag.reasoningTokenBudget(768), 2304);
+    assert.equal(rag.reasoningTokenBudget(80), 848, 'small budgets get the reasoning floor');
+    assert.equal(rag.reasoningTokenBudget(768, { helper: true }), 768);
+
+    // Reasoning-only models think on helper calls too, so those get room
+    rag.modelConstraints = { ...rag.modelConstraints, responseMode: 'reasoning', thinkControl: undefined };
+    assert.equal(rag.reasoningTokenBudget(80, { helper: true }), 848);
+    rag.modelConstraints = { ...rag.modelConstraints, maxTokens: [1, 1000] };
+    assert.equal(rag.reasoningTokenBudget(768), 1000, 'never above the model limit');
+
+    rag.modelConstraints = { ...rag.modelConstraints, responseMode: 'direct', hasThinkMode: false };
+    assert.equal(rag.reasoningTokenBudget(768), 768);
+});
+
+test('reasoning cut off by the token limit is never shown as the answer', async () => {
+    const rag = createRAG();
+    rag.ensureEngineReady = async () => {};
+    rag.isInitialized = true;
+    rag.modelConstraints = { ...rag.modelConstraints, maxTokens: [1, 8192], responseMode: 'reasoning', hasThinkMode: true };
+    const unfinished = ['<think>\nWe need to look at Doc 1. ', 'It says users left Twitter'];
+
+    rag.engine = streamingEngine(unfinished, []);
+    await assert.rejects(rag.generateFromMessages([{ role: 'user', content: 'Q' }]),
+        error => error.code === 'reasoning_truncated');
+    const diagnostic = normalizeLocalAIError(Object.assign(new Error('x'), { code: 'reasoning_truncated' }));
+    assert.equal(diagnostic.code, 'reasoning_truncated');
+
+    // Helpers return nothing so their callers fall back
+    rag.engine = streamingEngine(unfinished, []);
+    assert.equal(await rag.generateRaw('Label this cluster', { maxTokens: 180 }), '');
+
+    // A finished think block still yields its answer
+    rag.engine = streamingEngine(['<think>\nShort.</think>\n', 'Answer [Doc 1].'], []);
+    assert.equal((await rag.generateFromMessages([{ role: 'user', content: 'Q' }])).answer, 'Answer [Doc 1].');
+});
+
+test('the chat planner reserves the reasoning budget and Ask explains a cut-off', async () => {
+    const index = await readFile(new URL('../web_interface/static/js/browser-ml/index.js', import.meta.url), 'utf8');
+    const chat = await readFile(new URL('../web_interface/static/js/chat-interface.js', import.meta.url), 'utf8');
+    assert.match(index, /maxOutputTokens: this\.rag\.reasoningTokenBudget\(maxOutputTokens\)/);
+    assert.match(chat, /reasoning_truncated: 'The model spent its whole answer budget reasoning/);
+});
+
 test('chat metadata changes evidence text without changing retrieval ranking', async () => {
     const rag = createRAG();
     const calls = [];
@@ -378,4 +577,100 @@ test('local AI failures normalize thrown values into stable recovery classes', (
 
 test('deprecated runtimeStatsText liveness probing is absent', () => {
     assert.doesNotMatch(rawSource, /runtimeStatsText\s*\(/);
+});
+
+test('MCP and one-shot context keep the passage that answers, within the given budget', async () => {
+    const D = 4;
+    const axis = (i, w = 1) => Array.from({ length: D }, (_, j) => (j === i ? w : 0.05));
+    const filler = n => `Section ${n} reviews the harbor budget and routine waterfront business with residents. `.repeat(4);
+    const chunks = Array.from({ length: 8 }, (_, i) => ({
+        chunkId: `doc_0_chunk_${i}`, docId: 'doc_0', chunkIndex: i,
+        text: i === 7 ? 'The Harbor Line retrofit budget was approved at 4.2 million kroner.' : filler(i),
+        embedding: i === 7 ? axis(0) : axis(1, 0.6 + i * 0.01), metadata: { department: 'Port' }
+    }));
+    chunks.push({ chunkId: 'doc_1_chunk_0', docId: 'doc_1', chunkIndex: 0, text: 'A short note about tomatoes.', embedding: axis(2), metadata: {} });
+    const parents = new BrowserVectorSearch(D);
+    await parents.buildIndex([axis(0), axis(2)], ['doc_0', 'doc_1'], [
+        { id: 'doc_0', text: chunks.slice(0, 8).map(c => c.text).join(' '), metadata: { department: 'Port' } },
+        { id: 'doc_1', text: 'A short note about tomatoes.', metadata: {} }
+    ]);
+    const chunkIndex = buildChunkIndex(chunks, BrowserVectorSearch);
+    const bm25 = new BM25Search();
+    bm25.buildIndex(chunks.map(c => ({ id: c.chunkId, text: c.text, metadata: { parent_id: c.docId, chunk_index: c.chunkIndex } })), chunks.map(c => c.chunkId));
+    const rag = createRAG(parents, chunkIndex, bm25);
+    rag.loadSavedConfig = () => ({});
+    rag.userTemplate = 'Documents:\n{context}\n\nQuestion: {question}';
+
+    const question = 'How much was the Harbor Line retrofit budget?';
+    const tight = await rag.retrieveContext(question, axis(0), { numResults: 2, contextTokenBudget: 260, includeMetadata: true, similarityThreshold: 0 });
+    assert.match(tight.context, /4\.2 million kroner/, 'the answer survives a tight budget');
+    assert.doesNotMatch(tight.context, /doc_0_chunk_|parent_id/);
+    assert.equal(tight.metadata.maxContextTokens, 260);
+    assert.ok(tight.metadata.tokensUsed <= 260);
+    assert.match(tight.contextPrompt, /^Documents:\n\[Doc 1\]/);
+
+    const roomy = await rag.retrieveContext(question, axis(0), { numResults: 2, contextTokenBudget: 8000, similarityThreshold: 0 });
+    assert.ok(roomy.metadata.tokensUsed > tight.metadata.tokensUsed, 'a larger budget carries more evidence');
+    assert.equal(roomy.metadata.contextLimited, false);
+});
+
+test('prompt templates are filled literally, whatever the documents contain', () => {
+    const filled = fillPromptTemplate('Q: {question}\nDocs: {context}', {
+        context: "Price $& rose; the template says {question} here; tail $' end",
+        question: 'Why did $1 rise?'
+    });
+    assert.equal(filled, "Q: Why did $1 rise?\nDocs: Price $& rose; the template says {question} here; tail $' end");
+});
+
+test('external retrieval gets an evidence budget sized for external models', async () => {
+    const pipeline = await readFile(new URL('../web_interface/static/js/browser-ml/index.js', import.meta.url), 'utf8');
+    assert.match(pipeline, /const EXTERNAL_CONTEXT_TOKENS = 8000;/);
+    assert.match(pipeline, /retrieveContext\(question, questionEmbedding, \{\n\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*contextTokenBudget: EXTERNAL_CONTEXT_TOKENS,/);
+    assert.doesNotMatch(rawSource, /_buildChunkedContext|_dynamicChunk/);
+});
+
+test('datasets without chunk embeddings still get keyword search in Ask', async () => {
+    const D = 4;
+    const axis = i => Array.from({ length: D }, (_, j) => (j === i ? 1 : 0));
+    const docs = [
+        { id: 'doc_0', text: 'Invoice INV-7713 from Harbor Office Supply, paid on 4 May.', metadata: { team: 'finance' } },
+        { id: 'doc_1', text: 'A recipe for slow-roasted tomatoes.', metadata: { team: 'kitchen' } },
+        { id: 'doc_2', text: 'Weekend weather: rain and wind on the coast.', metadata: { team: 'news' } }
+    ];
+    const parents = new BrowserVectorSearch(D);
+    await parents.buildIndex([axis(0), axis(1), axis(2)], docs.map(d => d.id), docs);
+    const bm25 = new BM25Search();
+    bm25.buildIndex(docs, docs.map(d => d.id));
+    const rag = createRAG(parents, null, bm25);
+    rag.loadSavedConfig = () => ({});
+
+    // The embedding points at the recipe; only keyword search knows the code
+    const hybrid = await rag.retrieveContext('INV-7713', axis(1), { numResults: 3, similarityThreshold: 0.5 });
+    assert.equal(hybrid.metadata.retrieval.fusion_method, 'RRF');
+    assert.equal(hybrid.metadata.retrieval.bm25_count, 1);
+    assert.equal(hybrid.sources[0].doc_id, 'doc_0', 'the exact identifier ranks first');
+
+    const semantic = await rag.retrieveContext('INV-7713', axis(1), { numResults: 3, similarityThreshold: 0.5, vectorWeight: 1 });
+    assert.equal(semantic.metadata.retrieval.fusion_method, 'vector-only');
+    assert.ok(!semantic.sources.some(source => source.doc_id === 'doc_0'));
+
+    const keyword = await rag.retrieveContext('tomatoes', axis(2), { numResults: 3, vectorWeight: 0 });
+    assert.equal(keyword.metadata.retrieval.fusion_method, 'bm25-only');
+    assert.deepEqual(keyword.sources.map(source => source.doc_id), ['doc_1']);
+
+    // Scopes apply to the keyword side too
+    const scoped = await rag.retrieveContext('INV-7713', axis(1), { numResults: 3, similarityThreshold: 0.5, allowedDocIds: ['doc_1'] });
+    assert.ok(scoped.sources.every(source => source.doc_id === 'doc_1'));
+});
+
+test('the model cache check tells "missing" apart from "could not read"', async () => {
+    const present = loadRAGModule({ hasModelInCache: async () => true });
+    assert.equal(await present.webLLMModelCacheState('m'), true);
+    assert.equal(await present.isWebLLMModelCached('m'), true);
+    const missing = loadRAGModule({ hasModelInCache: async () => false });
+    assert.equal(await missing.webLLMModelCacheState('m'), false);
+    const unreadable = loadRAGModule({ hasModelInCache: async () => { throw new Error('IndexedDB blocked'); } });
+    assert.equal(await unreadable.webLLMModelCacheState('m'), null, 'an unreadable cache is not an eviction');
+    assert.equal(await unreadable.isWebLLMModelCached('m'), false);
+    assert.equal(await present.webLLMModelCacheState(''), null);
 });

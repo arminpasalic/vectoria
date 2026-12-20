@@ -7,7 +7,7 @@ export function registerConfigTools(server, bridge) {
     {},
     async () => {
       const result = await bridge.call('GET /config', {}, 10000);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 
@@ -19,7 +19,7 @@ export function registerConfigTools(server, bridge) {
     },
     async (params) => {
       const result = await bridge.call('POST /config', params.config, 10000);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], ...(result?.error ? { isError: true } : {}) };
     }
   );
 }

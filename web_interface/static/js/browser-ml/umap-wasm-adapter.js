@@ -12,7 +12,7 @@
  * - Memory-efficient
  */
 
-import { createUMAP as createUMAPWasm } from './umap-wasm/index.js';
+import { createUMAP as createUMAPWasm } from './umap-wasm/index.js?v=2026-12-20-8484561';
 
 export class UMAPAdapter {
     /**

@@ -4,12 +4,12 @@
  * Maintains all existing UI functionality while using browser-based processing
  */
 
-import { pipeline } from './browser-ml/index.js';
-import { isWebLLMModelCached } from './browser-ml/llm-rag.js';
+import { pipeline } from './browser-ml/index.js?v=2026-12-20-8484561';
+import { isWebLLMModelCached, webLLMModelCacheState } from './browser-ml/llm-rag.js?v=2026-12-20-8484561';
 import {
     matchesMetadataFilters,
     normalizeMetadataFilters
-} from './browser-ml/metadata-filters.js';
+} from './browser-ml/metadata-filters.js?v=2026-12-20-8484561';
 
 // Global state management
 window.browserML = {
@@ -309,11 +309,36 @@ function determineRAGScope(scopeOverride = null) {
 window.getCurrentRAGScope = determineRAGScope;
 
 /**
- * Initialize browser ML system with progress UI
+ * Turn a model setup failure into a sentence people can act on.
+ */
+export function describeModelSetupError(error) {
+    const message = String(error?.message || error || '');
+    if (/requires feature shader-f16/i.test(message)) {
+        return "This GPU can't run the selected language model (it needs shader-f16). Choose another model in Settings → Models, such as Llama 3.2 3B.";
+    }
+    if (/webgpu|cannot find adapter/i.test(message)) {
+        return "This browser can't run the language model (WebGPU is unavailable). Use a recent Chrome, Edge or Brave for Ask.";
+    }
+    if (/quota|storage|no space|disk/i.test(message)) {
+        return 'Not enough browser storage for the models. Free up space on this device, then try again.';
+    }
+    if ((typeof navigator !== 'undefined' && navigator.onLine === false)
+        || /network|failed to fetch|load failed|timed out|stalled/i.test(message)) {
+        return "Couldn't download the models. Check your connection, then try again. Finished files are kept.";
+    }
+    return message || 'Model setup failed.';
+}
+
+/**
+ * Initialize browser ML system with progress UI.
+ * Resolves with { llmError } when the embeddings model is ready; llmError is
+ * set when only the language model failed, so the map and search still work.
  */
 export async function initializeBrowserML() {
     // Clear any existing progress tracking from previous loads
     modelProgressTracking.clear();
+    const skipLLM = getGenerationMode() !== 'external'
+        && window.browserCapabilities?.canRunLLM === false;
 
     // Update button to show initialization started
     updateUploadButtonStatus('Caching AI models...');
@@ -350,7 +375,10 @@ export async function initializeBrowserML() {
             onComplete: () => {
                 const externalMode = getGenerationMode() === 'external';
                 updateModelLoadingProgress('embeddings', { status: 'loading', progress: 1 });
-                if (externalMode) {
+                if (skipLLM || pipeline.llmSetupError) {
+                    // Leave vectoria_models_cached unset so the LLM is still
+                    // treated as not downloaded.
+                } else if (externalMode) {
                     const llmText = document.getElementById('llm-progress-text');
                     const llmBadge = document.getElementById('llm-size-badge');
                     const llmIcon = document.getElementById('llm-icon');
@@ -380,16 +408,27 @@ export async function initializeBrowserML() {
             // Setup downloads both models into browser storage, then releases
             // their workers. Embeddings return when processing begins; the LLM
             // returns only for a document-grounded question after processing.
-            releaseAfterInitialize: true
+            releaseAfterInitialize: true,
+            skipLLM
         });
 
-        return true;
+        const llmError = skipLLM
+            ? new Error('WebGPU is unavailable in this browser')
+            : pipeline.llmSetupError || null;
+        if (skipLLM) {
+            showToast("Map and search are ready. Ask needs WebGPU, which this browser doesn't have, so its language model was skipped.", 'warning');
+        } else if (llmError) {
+            showToast(`Map and search are ready. Ask's language model didn't download: ${describeModelSetupError(llmError)}`, 'warning');
+        }
+        // Gigabytes now sit in browser storage; ask the browser to keep them
+        requestPersistentStorage();
+        return { llmError };
     } catch (error) {
         console.error('Browser ML initialization failed:', error);
         console.error('Error stack:', error.stack);
         hideModelLoadingModal();
         updateUploadButtonStatus('Model loading failed');
-        showToast(`Failed to load AI models: ${error.message}`, 'error');
+        showToast(`Failed to load AI models: ${describeModelSetupError(error)}`, 'error');
         throw error;
     }
 }
@@ -398,6 +437,74 @@ export async function initializeBrowserML() {
  * Restore a previously downloaded installation without warming either model.
  * This makes repeat page loads fast and keeps GPU/RAM available for file work.
  */
+/**
+ * Ask the browser to keep Vectoria's storage. Best-effort storage can be
+ * cleared under disk pressure, which throws away gigabytes of models.
+ * Chrome and Safari decide silently; Firefox asks once, so this runs once,
+ * right after the person chose to download the models.
+ */
+export async function requestPersistentStorage() {
+    try {
+        if (!navigator.storage?.persist || await navigator.storage.persisted()) return;
+        if (localStorage.getItem('vectoria_persist_requested') === 'true') return;
+        localStorage.setItem('vectoria_persist_requested', 'true');
+        await navigator.storage.persist();
+    } catch (_) {}
+}
+
+/**
+ * Which downloaded models the browser has since removed. A returning visit
+ * assumed they were there and would download them again without a word, or
+ * fail offline. Only a definite "missing" counts; an unreadable cache doesn't.
+ */
+export async function findEvictedModels() {
+    const missing = [];
+    try {
+        if (typeof caches !== 'undefined') {
+            const names = await caches.keys();
+            const model = String(pipeline.embeddings?.modelName || 'multilingual-e5-small').split('/').pop();
+            const cache = names.includes('transformers-cache') ? await caches.open('transformers-cache') : null;
+            const requests = cache ? await cache.keys() : [];
+            if (!requests.some(request => request.url.includes(model) && /\.onnx/.test(request.url))) missing.push('embeddings');
+        }
+    } catch (_) {}
+    try {
+        const modelId = window.ConfigManager?.getConfig()?.llm?.model_id;
+        if (localStorage.getItem('vectoria_models_cached') === 'true' && getGenerationMode() !== 'external'
+            && (await webLLMModelCacheState(modelId)) === false) {
+            missing.push('llm');
+        }
+    } catch (_) {}
+    return missing;
+}
+
+/**
+ * On a returning visit, say plainly when the browser removed the models.
+ * Returns whether the setup has to download them again before map and search work.
+ */
+export async function handleEvictedModels() {
+    const missing = await findEvictedModels();
+    if (!missing.length) return { mustDownload: false, online: true };
+    const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+    // This flag tracks the language model only
+    if (missing.includes('llm')) {
+        try { localStorage.removeItem('vectoria_models_cached'); } catch (_) {}
+    }
+    if (missing.includes('embeddings')) {
+        try { localStorage.removeItem('vectoria_models_ready'); } catch (_) {}
+        showToast(online
+            ? 'Your browser removed the downloaded AI models to free up space. Downloading them again.'
+            : "Your browser removed the downloaded AI models to free up space, and you're offline. Connect to the internet to download them again.",
+        'warning');
+        return { mustDownload: true, online };
+    }
+    showToast(online
+        ? "Your browser removed Ask's language model to free up space. It downloads again the first time you use Ask."
+        : "Your browser removed Ask's language model to free up space. Ask needs an internet connection to download it again; map and search still work.",
+    'warning');
+    return { mustDownload: false, online };
+}
+
 export async function prepareBrowserMLFromCache() {
     await pipeline.initialize({}, { deferModels: true });
     window.browserML.isReady = true;
@@ -625,7 +732,10 @@ export async function handleBrowserSearch(query, searchType = 'fast', numResults
         metadataFields = undefined,
         metadataFilters = {},
         includePersistentFilters = false,
-        vectorWeight = 0.6
+        vectorWeight = 0.6,
+        // Searches from an MCP client return data only; they must not replace
+        // the results, selection or highlights the person is looking at.
+        updateUI = true
     } = metadataOptions;
     const filterScope = pipeline.createMetadataFilterScope(metadataFilters, {
         includePersistent: includePersistentFilters
@@ -714,6 +824,8 @@ export async function handleBrowserSearch(query, searchType = 'fast', numResults
             total_documents: filterScope.totalDocuments,
             retrieval_diagnostics: pipeline.lastSearchDiagnostics || null
         };
+
+        if (!updateUI) return payload;
 
         // Update search results UI (keep existing UI)
         displaySearchResults(payload);
@@ -1228,10 +1340,10 @@ const downloadTracking = {
 };
 
 function formatBytes(bytes) {
-    if (bytes === 0) return '0 B';
+    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
     const k = 1024;
     const sizes = ['B', 'KiB', 'MiB', 'GiB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    const i = Math.min(sizes.length - 1, Math.max(0, Math.floor(Math.log(bytes) / Math.log(k))));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
 }
 
@@ -1434,6 +1546,16 @@ function showModelLoadingModal() {
 // Track maximum progress per model type to prevent backwards movement
 const modelProgressTracking = new Map();
 
+function showDownloadingHeader() {
+    const title = document.getElementById('model-loading-title');
+    if (!title || title.textContent === 'Downloading AI Models') return;
+    title.textContent = 'Downloading AI Models';
+    const subtitle = title.parentElement?.querySelector('.processing-modal-subtitle');
+    if (subtitle) subtitle.textContent = 'A model needs downloading before it can run.';
+    const subtext = document.getElementById('loading-subtext');
+    if (subtext) subtext.textContent = 'It is cached afterwards, so this only happens once per model.';
+}
+
 function updateModelLoadingProgress(modelType, progress) {
     const progressBar = document.getElementById(`${modelType}-progress-bar`);
     const progressText = document.getElementById(`${modelType}-progress-text`);
@@ -1514,9 +1636,14 @@ function updateModelLoadingProgress(modelType, progress) {
         const displayPercent = Math.floor(percent);
         progressBar.style.width = `${displayPercent}%`;
 
-        // Calculate speed and ETA
-        if (phase === 'download' && dlTrack.startTime && percent > 0 && percent < 100) {
-            const elapsedSeconds = (now - dlTrack.startTime) / 1000;
+        // The header guessed "cached" from an earlier setup; a real download
+        // (a new or evicted model) must not promise "a few seconds".
+        // Only WebLLM labels real network fetches; embeddings default to 'download'.
+        if (modelType === 'llm' && progress.phase === 'download' && percent > 0 && percent < 100) showDownloadingHeader();
+
+        // Calculate speed and ETA. The first tick has no elapsed time yet.
+        const elapsedSeconds = dlTrack.startTime ? (now - dlTrack.startTime) / 1000 : 0;
+        if (phase === 'download' && elapsedSeconds >= 1 && percent > 0 && percent < 100) {
             const bytesLoaded = (percent / 100) * dlTrack.totalBytes;
             const speed = bytesLoaded / elapsedSeconds; // bytes per second
             const remainingBytes = dlTrack.totalBytes - bytesLoaded;
@@ -2477,6 +2604,13 @@ async function handleSearchAPI(options) {
             });
         }
 
+        if (!String(body.query ?? '').trim()) {
+            return new Response(JSON.stringify({ error: 'query required', results: [] }), {
+                status: 400,
+                headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
         const payload = await handleBrowserSearch(
             body.query,
             body.search_type || 'fast',
@@ -2486,7 +2620,8 @@ async function handleSearchAPI(options) {
                 metadataFields: body.metadata_fields,
                 metadataFilters: body.metadata_filters || {},
                 includePersistentFilters: body.use_persistent_filters === true,
-                vectorWeight: body.vector_weight ?? 0.6
+                vectorWeight: body.vector_weight ?? 0.6,
+                updateUI: body.source !== 'mcp'
             }
         );
 
@@ -2782,7 +2917,7 @@ export function setupDatasetSaveLoadHandlers() {
             saveBtn.disabled = true;
             saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
 
-            const { exportProcessedDataset } = await import('./export-import.js');
+            const { exportProcessedDataset } = await import('./export-import.js?v=2026-12-20-8484561');
             await exportProcessedDataset(pipeline);
 
             if (typeof showToast === 'function') {
@@ -2814,7 +2949,7 @@ export function setupDatasetSaveLoadHandlers() {
             loadBtn.disabled = true;
             loadBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Loading...';
 
-            const { importProcessedDataset } = await import('./export-import.js');
+            const { importProcessedDataset } = await import('./export-import.js?v=2026-12-20-8484561');
             const result = await importProcessedDataset(file, pipeline);
 
             if (result?.success) {

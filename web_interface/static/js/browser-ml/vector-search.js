@@ -7,6 +7,8 @@
  * - No fake HNSW flags. Exact search is optimized; ANN can be plugged later without breaking API.
  */
 
+import { searchTokens } from './search-tokens.js?v=2026-12-20-8484561';
+
 //////////////////////////
 // Utility: base64 <-> ArrayBuffer
 //////////////////////////
@@ -442,6 +444,11 @@ export function fuseMean(perQueryLists, { k = 10, idField = 'doc_id' } = {}) {
 //////////////////////////
 // BM25Search with inverted index
 //////////////////////////
+
+// A query term in more than this share of documents is treated as a stopword
+const COMMON_TERM_SHARE = 0.25;
+// Below this many documents every term is rare enough to keep
+const COMMON_TERM_MIN_DOCS = 20;
 export class BM25Search {
   constructor(options = {}) {
     this.k1 = options.k1 || 1.5;
@@ -462,12 +469,10 @@ export class BM25Search {
     this.isBuilt = false;
   }
 
+  // Unicode-aware: \w would drop every non-ASCII letter (Chinese, Cyrillic,
+  // Arabic, accents), leaving those datasets without keyword search
   tokenize(text) {
-    return String(text || "")
-      .toLowerCase()
-      .replace(/[^\w\s]/g, " ")
-      .split(/\s+/)
-      .filter(Boolean);
+    return searchTokens(text);
   }
 
   /**
@@ -528,9 +533,17 @@ export class BM25Search {
     const touched = new Set();
 
     // Unique query terms to avoid duplicate work
-    const uniq = Array.from(new Set(qTerms));
+    const uniq = Array.from(new Set(qTerms)).filter(term => this.postings.has(term));
+    // Words in a large share of the documents ("the", "to", "og", "的") add
+    // almost no score, yet in rank fusion every match still earns a rank, so
+    // long documents full of them climb. Without stopword lists for every
+    // language, skip them whenever the query has rarer terms.
+    const informative = this.docCount >= COMMON_TERM_MIN_DOCS
+      ? uniq.filter(term => this.postings.get(term).length / this.docCount <= COMMON_TERM_SHARE)
+      : uniq;
+    const terms = informative.length ? informative : uniq;
 
-    for (const term of uniq) {
+    for (const term of terms) {
       const plist = this.postings.get(term);
       if (!plist) continue;
 

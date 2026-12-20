@@ -2,6 +2,9 @@
 // Provides instant, lightweight text search with highlighting and scoring
 // This is now the DEFAULT search mode for better UX
 
+// A letter, mark or digit in any script; \w and \b only know ASCII
+const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
+
 function escapeFastSearchHTML(value) {
     return window.VectoriaDOM?.escapeHTML?.(value) ?? String(value ?? '');
 }
@@ -51,7 +54,7 @@ class FastSearch {
         try {
             this.data.forEach((item, index) => {
                 const text = this.extractSearchableText(item);
-                const normalizedText = text.toLowerCase().trim();
+                const normalizedText = text.normalize('NFKC').toLocaleLowerCase().trim();
                 const words = normalizedText.split(/\s+/);
 
                 // Store minimal metadata - compute text on-demand from this.data
@@ -91,7 +94,7 @@ class FastSearch {
     _getNormalizedText(docIndex) {
         const item = this.data[docIndex];
         if (!item) return '';
-        return this.extractSearchableText(item).toLowerCase().trim();
+        return this.extractSearchableText(item).normalize('NFKC').toLocaleLowerCase().trim();
     }
 
     // Helper: Get original text for a document (on-demand)
@@ -120,7 +123,7 @@ class FastSearch {
 
         // Include any other string fields (but lower priority)
         Object.keys(item).forEach(key => {
-            if (!['text', 'title', 'content', 'description', 'summary', 'name', 'x', 'y', 'index', 'cluster', 'doc_id', 'chunk_id'].includes(key)) {
+            if (!['text', 'title', 'content', 'description', 'summary', 'name', 'x', 'y', 'index', 'cluster', 'doc_id', 'chunk_id', 'cluster_color', 'color', 'cluster_name'].includes(key)) {
                 const value = item[key];
                 if (typeof value === 'string' && value.length > 0 && value.length < 500) { // Avoid very long fields
                     textParts.push(value);
@@ -131,14 +134,14 @@ class FastSearch {
         return textParts.join(' ').trim();
     }
 
-    // Extract and normalize words for indexing
+    // Extract and normalize words for indexing. Shared with BM25 through
+    // browser-ml/search-tokens.js; the fallback is the same Unicode word rule
+    // without splitting Chinese, Japanese or Thai into character pairs.
     _extractWords(text) {
-        return text
-            .toLowerCase()
-            .replace(/[^\w\s'-]/g, ' ') // Keep letters, numbers, apostrophes, hyphens
-            .split(/\s+/)
-            .filter(word => word.length > 0)
-            .map(word => word.replace(/^[-']+|[-']+$/g, '')); // Trim leading/trailing punctuation
+        const shared = globalThis.VectoriaSearchTokens?.searchTokens;
+        if (shared) return shared(text, { keepJoined: true });
+        return String(text ?? '').normalize('NFKC').toLocaleLowerCase()
+            .match(/[\p{L}\p{M}\p{N}]+(?:['’-][\p{L}\p{M}\p{N}]+)*/gu) || [];
     }
 
     // Enhanced fast text search with improved ranking and performance
@@ -176,7 +179,7 @@ class FastSearch {
 
         try {
             // Normalize and parse query
-            const normalizedQuery = query.toLowerCase().trim();
+            const normalizedQuery = query.normalize('NFKC').toLocaleLowerCase().trim();
             const queryWords = this._extractWords(normalizedQuery);
 
             if (queryWords.length === 0) {
@@ -337,10 +340,6 @@ class FastSearch {
         let prefixCount = 0;
         let partialCount = 0;
 
-        // Build word boundary regex once
-        const wordBoundaryRegex = new RegExp(`\\b${escapedWord}\\b`, 'i');
-        const prefixBoundaryRegex = new RegExp(`\\b${escapedWord}`, 'i');
-
         while ((match = globalRegex.exec(text)) !== null) {
             const matchIndex = match.index;
             const matchText = match[0];
@@ -355,8 +354,8 @@ class FastSearch {
             const after = matchIndex + matchText.length < text.length ? text[matchIndex + matchText.length] : ' ';
 
             // Check match type based on word boundaries
-            const isWordBoundaryBefore = /\W/.test(before);
-            const isWordBoundaryAfter = /\W/.test(after);
+            const isWordBoundaryBefore = !WORD_CHAR.test(before);
+            const isWordBoundaryAfter = !WORD_CHAR.test(after);
 
             if (isWordBoundaryBefore && isWordBoundaryAfter) {
                 // Exact word match (highest priority)
@@ -553,7 +552,7 @@ class FastSearch {
 
             if (char === '"') {
                 if (inQuotes) {
-                    tokens.push({ type: 'phrase', value: current.trim() });
+                    if (current.trim()) tokens.push({ type: 'phrase', value: current.trim() });
                     current = '';
                     inQuotes = false;
                 } else {
@@ -563,11 +562,8 @@ class FastSearch {
                     current = '';
                     inQuotes = true;
                 }
-            } else if (!inQuotes && (char === '+' || char === '-')) {
-                if (current.trim()) {
-                    tokens.push({ type: 'term', value: current.trim() });
-                }
-                current = '';
+            } else if (!inQuotes && (char === '+' || char === '-') && !current.trim()) {
+                // Only a leading +/- is a modifier; "e-mail" stays one term
                 const modifier = char;
                 i++;
                 while (i < query.length && query[i] !== ' ') {
@@ -614,6 +610,9 @@ class FastSearch {
 
     // Evaluate boolean query against documents
     _evaluateBooleanQuery(tokens) {
+        // Only operators or stray symbols ("+", "-", '"'): nothing to match
+        if (!tokens.some(token => token.type !== 'operator')) return [];
+
         const allDocIndices = new Set(this.searchIndex.keys());
         let result = new Set(allDocIndices);
         let currentOperation = 'AND';
@@ -648,6 +647,8 @@ class FastSearch {
                 } else if (currentOperation === 'NOT') {
                     result = new Set([...result].filter(doc => !matchingDocs.includes(doc)));
                 }
+                // An operator binds only the next term; after it, terms are ANDed again
+                currentOperation = 'AND';
             }
         }
 
@@ -664,7 +665,7 @@ class FastSearch {
             if (token.type === 'phrase') {
                 // Exact phrase match - get text on-demand
                 const normalizedText = this._getNormalizedText(docIndex);
-                matches = normalizedText.includes(token.value.toLowerCase());
+                matches = normalizedText.includes(token.value.normalize('NFKC').toLocaleLowerCase());
             } else {
                 // Term match - use WORD BOUNDARIES to avoid substring false positives
                 // (e.g., "mold" should NOT match "moldy")
@@ -676,7 +677,7 @@ class FastSearch {
                     }
                     // Fallback to word boundary regex (not substring)
                     const normalizedText = this._getNormalizedText(docIndex);
-                    const wordBoundaryRegex = new RegExp(`\\b${this._escapeRegExp(word)}\\b`, 'i');
+                    const wordBoundaryRegex = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${this._escapeRegExp(word)}(?![\\p{L}\\p{M}\\p{N}])`, 'iu');
                     return wordBoundaryRegex.test(normalizedText);
                 });
             }
@@ -1290,7 +1291,8 @@ class SearchInterface {
                 ...(result.item || {}),
                 ...result,
                 index: Number.isFinite(Number(result.index)) ? Number(result.index) : index,
-                text: String(result.originalText || result.text || result.item?.text || 'No content available'),
+                // originalText is the search index text, which appends metadata fields
+                text: String(result.item?.text || result.originalText || result.text || 'No content available'),
                 cluster: result.cluster !== undefined ? result.cluster : (result.metadata?.cluster ?? result.item?.cluster ?? 0),
                 score: result.score,
                 search_type: 'fast',

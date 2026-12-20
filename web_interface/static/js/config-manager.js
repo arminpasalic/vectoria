@@ -7,7 +7,7 @@
  * - Handles defaults, migrations, and resets
  *
  * Usage:
- *   import { getConfig, updateConfig, resetConfig, observeConfig } from './config-manager.js';
+ *   import { getConfig, updateConfig, resetConfig, observeConfig } from './config-manager.js?v=2026-12-20-8484561';
  *
  *   const config = getConfig();
  *   updateConfig({ llm: { temperature: 0.8 } });

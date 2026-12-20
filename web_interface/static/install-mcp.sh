@@ -137,11 +137,11 @@ fi
 echo "🚀 Installing Vectoria MCP server to $INSTALL_DIR"
 
 if ! command -v node &>/dev/null; then
-  echo "❌ Node.js not found. Install v18+ from https://nodejs.org and re-run."
+  echo "❌ Node.js not found. Install v20+ from https://nodejs.org and re-run."
   exit 1
 fi
-if ! node -e "if(parseInt(process.versions.node)<18)process.exit(1)" 2>/dev/null; then
-  echo "❌ Node.js v18+ required (you have $(node -v)). Upgrade at https://nodejs.org"
+if ! node -e "if(parseInt(process.versions.node)<20)process.exit(1)" 2>/dev/null; then
+  echo "❌ Node.js v20+ required (you have $(node -v)). Upgrade at https://nodejs.org"
   exit 1
 fi
 echo "✅ Node.js $(node -v)"
